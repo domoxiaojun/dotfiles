@@ -14,6 +14,7 @@ CLAUDE.md
 .github/
 
 # Windows 上忽略 Unix 专属配置
+# 注：.config/bat/ 与 .config/yazi/ 在 Windows 上保留部署，通过 BAT_CONFIG_PATH 与 YAZI_CONFIG_HOME 直接共享
 {{ if eq .chezmoi.os "windows" }}
 .tmux.conf
 .zshrc
@@ -21,10 +22,7 @@ CLAUDE.md
 .zprofile
 .vimrc
 .config/ghostty/
-# bat/yazi 在 Windows 读 %APPDATA%，btop 亦非 ~/.config 布局
-.config/bat/
 .config/btop/
-.config/yazi/
 # Pi / CortexKit 配置（含 bash modify_ 脚本与本地 Unix Sumpter 路由）不在 Windows 部署
 .config/cortexkit/
 .pi/

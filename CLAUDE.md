@@ -62,7 +62,7 @@ chezmoi execute-template --config "$RD/chezmoi.yaml" --source . -f dot_zshrc.tmp
 - **配置数据 vs 文件模板的求值时机**:`.chezmoi.yaml.tmpl` 只在 `chezmoi init` 时渲染一次并冻结,`dot_*.tmpl` 每次 `apply` 重新渲染。所以「本机是否装了某工具」这类会变化的检测必须写在文件模板里(如 gitconfig 用 `{{ if lookPath "delta" }}`),放进配置数据会永久冻结在首次 init 的状态。`.chezmoi.yaml.tmpl` 现在只产出 `git.user`(gitconfig 消费)+ Windows interpreters。
 - `.chezmoitemplates/` 存放共享片段:`shell-tools-init`、`shell-aliases`(bash/zsh 共用),以及 `bash-config`(bash 配置主体)——共用逻辑改这里,不要在两边重复。
 - **bash 双路径部署**:各发行版默认 `~/.bashrc` 加载的文件不同,所以 `bash-config` 同一份内容部署到两个目标——`~/.bash_aliases`(Debian/Ubuntu)和 `~/.bashrc.d/10-dotfiles.sh`(Fedora/RHEL);内部用 `__DOTFILES_BASH_LOADED` 防双重加载。改 bash 行为只改 `.chezmoitemplates/bash-config`。
-- `.chezmoiignore` 按平台条件忽略(Windows 跳过 Unix 配置与 `.config/yazi`、`.config/cortexkit`、`.pi`;Linux 默认跳过 zshrc/zprofile;非 Windows 跳过 Documents/;非 Linux 跳过 .bashrc.d/)。**任何仅仓库内有意义的文件(README、CLAUDE.md、scripts/ 等)必须加入 .chezmoiignore,否则 chezmoi apply 会把它部署到 $HOME**。此外,当 `~/.config/chezmoi/key.txt` 不存在时,`.chezmoiignore` 会自动跳过加密目标(`.pi/agent/models.json`),避免新机首轮 `init --apply`、Windows 与 CI 发生解密死锁。
+- `.chezmoiignore` 按平台条件忽略(Windows 跳过 Unix 配置与 `.config/btop`、`.config/ghostty`、`.config/cortexkit`、`.pi`,但保留 `.config/bat` 与 `.config/yazi` 通过 `BAT_CONFIG_PATH` / `YAZI_CONFIG_HOME` 共享;Linux 默认跳过 zshrc/zprofile;非 Windows 跳过 Documents/;非 Linux 跳过 .bashrc.d/)。**任何仅仓库内有意义的文件(README、CLAUDE.md、scripts/ 等)必须加入 .chezmoiignore,否则 chezmoi apply 会把它部署到 $HOME**。此外,当 `~/.config/chezmoi/key.txt` 不存在时,`.chezmoiignore` 会自动跳过加密目标(`.pi/agent/models.json`),避免新机首轮 `init --apply`、Windows 与 CI 发生解密死锁。
 - **加密与 Bitwarden (`rbw`) 钩子**:`.chezmoi.yaml.tmpl` 启用了 `encryption: "age"` 并在非 Windows 平台挂载 `hooks.read-source-state.pre` → `scripts/ensure-age-key.sh`。脚本必须保持:热路径(`-s key.txt` 或 `CI`/`GITHUB_ACTIONS`)秒退;仅 `init`/`apply`/`update` 才允许交互引导(`diff`/`status`/`execute-template` 绝不阻塞);所有提示输出走 stderr;缺失私钥时优雅 `exit 0` 交由 `.chezmoiignore` 兜底。CI 的 `shellcheck` 与 `bash -n` 同时覆盖 `scripts/*.sh` 与 `dot_pi/agent/modify_settings.json`。
 - **Pi 扩展同步与免漂移合并**:`dot_pi/agent/modify_settings.json` 用 `modify_` 脚本把仓库托管字段合并进本机 `~/.pi/agent/settings.json`,同时保留 Pi 运行时动态写入的 `extensionChangelogVersions`/`lastChangelogVersion`/`defaultModel`,消除 `chezmoi-check` 常态漂移;`.chezmoiscripts/run_onchange_after_90-install-pi-packages.sh.tmpl` 嵌入 `modify_settings.json` 与 `scripts/*.mjs` 的 sha256,在装有 `pi`/`node` 的非 Windows 机器上自动同步 npm 扩展并挂载 `postinstall` 补丁钩子。
 - 模板内条件渲染使用 `.chezmoi.os`(darwin/linux/windows)、`.git.user.*` 和 `lookPath`。
@@ -79,7 +79,7 @@ chezmoi execute-template --config "$RD/chezmoi.yaml" --source . -f dot_zshrc.tmp
 
 安装器(nvm/conda/各类 CLI 补全)会自行往 `~/.zshrc` 追加内容,而 `.zshrc` 受 chezmoi 管理,下次 apply 会静默覆盖。处理约定:
 
-- `~/.zshrc` 末尾有钩子加载 `~/.zshrc.local`,后者**不纳入 chezmoi**,是这类内容的归宿。
+- `~/.zshrc` 末尾有钩子加载 `~/.zshrc.local`,Windows `Microsoft.PowerShell_profile.ps1` 末尾有钩子加载 `~/.profile.local.ps1`,两者均**不纳入 chezmoi**,是本机专属配置的归宿。
 - `dot_local/bin/executable_chezmoi-check` → `~/.local/bin/chezmoi-check` 负责发现和搬运:基于 `chezmoi status` 第一列(非空=本地改过)+ `chezmoi cat` 与实际文件的 diff 取「多出来的行」。注意这里**不能用 `private_` 前缀** —— 那会把 `~/.local` 整个目录改成 0700,而它是标准 XDG 目录,下面还有别的工具在用的 `share`/`state`。
 - 该脚本**没有**挂成 `hooks.apply.pre`,因为它内部会调用 `chezmoi apply` 恢复文件,挂上去会递归。要改成自动执行必须先加环境变量守卫。
 - 脚本末尾用 `[ "${BASH_SOURCE[0]:-$0}" = "$0" ]` 守卫,可被 source 后替换 `ask`/`chezmoi` 做隔离测试(见 CHANGELOG 对应条目的做法:临时 HOME + 桩函数,不碰真实文件)。
@@ -87,7 +87,7 @@ chezmoi execute-template --config "$RD/chezmoi.yaml" --source . -f dot_zshrc.tmp
 
 ### 跨平台约定
 
-- 换行符由 `.gitattributes` 强制:全仓库 LF,仅 `*.ps1/*.psm1/*.psd1/*.bat/*.cmd` 用 CRLF。PowerShell 相关改动不要破坏这一点。
+- 换行符由 `.gitattributes` 强制:全仓库 LF,仅 `*.ps1/*.psm1/*.psd1/*.bat/*.cmd` 用 CRLF。由于全新 Windows 10/11 仅自带 Windows PowerShell 5.1(`powershell.exe`),Windows 安装脚本与辅助 `.ps1` **禁止使用 `??`、`?:` 等 PS 7+ 专属语法**(CI 同时用 `pwsh` 7 与 `powershell.exe` 5.1 双重解析校验)。
 - 缩进(.editorconfig):默认 2 空格;sh/ps1 用 4 空格。
 - 安装脚本头部有 `version:` 注释和修改记录,实质性改动时递增并补一行说明。
 - tmux prefix 是 `Ctrl+s`(非默认 Ctrl+b),shell 配置里有对应的 `stty -ixon` 配合,相关改动需保持一致。

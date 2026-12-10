@@ -1,20 +1,19 @@
-{{ if eq .chezmoi.os "windows" -}}
-#!/usr/bin/env pwsh
-# Windows 包安装脚本
-# chezmoi apply 时自动执行
-# version: 3.1.0
+{{ if eq .chezmoi.os "windows" -}}{{ "\uFEFF" }}# Windows 包安装脚本
+# chezmoi apply 时自动执行（同时兼容 Windows PowerShell 5.1 与 PowerShell 7+）
+# version: 3.2.0
 #
 # 修改记录:
+#   3.2.0 - 全面兼容全新机器的 Windows PowerShell 5.1（消除 ?? 与 ?: 语法、注入 UTF-8 BOM、
+#           UTF-8 读写 Windows Terminal settings.json、管理员模式装 Scoop、委托 pwsh 安装模块、
+#           支持 tools.yaml bucket 字段、统一 MesloLGS Nerd Font Mono 与共享 BAT/YAZI 配置变量）
 #   3.1.0 - 嵌入 PowerShell profile 内容哈希（profile 变更时触发本 run_onchange 脚本重跑，
 #           重新执行第 9 步，把新 profile 同步到 Documents 重定向位置）
 #   3.0.0 - 工具清单数据化、报告简化（去 ASCII 框）、zoxide+PSFzf、PATH 一次性写入、SHA 校验提示
-#   2.2.1 - 修复 scoop update 失败后仍触发自动更新、Git 路径遍历查找
-#   2.1.0 - 添加安装结果跟踪和汇总报告
-#   2.0.0 - 修复 Scoop 路径硬编码、工具列表补全、容错机制、字体包名
 #
 # profile hash: {{ include "Documents/PowerShell/Microsoft.PowerShell_profile.ps1" | sha256sum }}
 
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 # ============================================================
 # 安装结果跟踪
@@ -35,7 +34,7 @@ function Add-Result {
 }
 
 Write-Host "`n========================================" -ForegroundColor Cyan
-Write-Host "  Windows 终端工具安装脚本 v3.1.0" -ForegroundColor Cyan
+Write-Host "  Windows 终端工具安装脚本 v3.2.0" -ForegroundColor Cyan
 Write-Host "========================================`n" -ForegroundColor Cyan
 
 # ============================================================
@@ -65,7 +64,8 @@ function Install-ScoopPackage {
         else {
             Write-Host "  [WARN] $DisplayName 安装可能未成功 (exit: $exitCode)" -ForegroundColor Yellow
             $errorMsg = ($output | Where-Object { $_ -match '(?i)error' } | Select-Object -First 1) -as [string]
-            Add-Result -Name $DisplayName -Status 'failed' -Detail ($errorMsg ?? "exit code: $exitCode") -ScoopName $Name
+            $detailMsg = if ($errorMsg) { $errorMsg } else { "exit code: $exitCode" }
+            Add-Result -Name $DisplayName -Status 'failed' -Detail $detailMsg -ScoopName $Name
         }
     }
     catch {
@@ -75,7 +75,7 @@ function Install-ScoopPackage {
 }
 
 # ============================================================
-# 1. 检测/安装 Scoop（动态路径）
+# 1. 检测/安装 Scoop（动态路径，兼容管理员权限）
 # ============================================================
 # 安全提示：Scoop 官方安装脚本，未做 SHA 校验
 # 如需严格校验，先用 Invoke-WebRequest 下载并人工 Get-FileHash 核对
@@ -95,11 +95,20 @@ if (-not $ScoopDir) {
 }
 if (-not $ScoopDir) { $ScoopDir = "$env:USERPROFILE\scoop" }
 
-if (-not (Get-Command scoop -ErrorAction SilentlyContinue) -and -not (Test-Path $ScoopDir)) {
+if (-not (Get-Command scoop -ErrorAction SilentlyContinue) -and -not (Test-Path "$ScoopDir\shims\scoop.cmd")) {
     Write-Host "  Scoop 未安装，正在安装..." -ForegroundColor Yellow
     try {
         Set-ExecutionPolicy RemoteSigned -Scope CurrentUser -Force
-        Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        if ($isAdmin) {
+            $scoopInstaller = Join-Path $env:TEMP 'install-scoop.ps1'
+            Invoke-RestMethod -Uri https://get.scoop.sh -OutFile $scoopInstaller
+            & $scoopInstaller -RunAsAdmin
+            Remove-Item $scoopInstaller -Force -ErrorAction SilentlyContinue
+        } else {
+            Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
+        }
         Add-Result -Name 'Scoop' -Status 'success'
     }
     catch {
@@ -114,7 +123,9 @@ else {
     Add-Result -Name 'Scoop' -Status 'skipped' -Detail '已安装'
 }
 
-$env:PATH = "$ScoopDir\shims;$env:PATH"
+if ($env:PATH -notlike "*$ScoopDir\shims*") {
+    $env:PATH = "$ScoopDir\shims;$env:PATH"
+}
 
 # ============================================================
 # 2. Git（Scoop bucket 前置依赖）
@@ -139,14 +150,24 @@ else {
     Add-Result -Name 'Git' -Status 'skipped' -Detail '已安装'
 }
 
+# 汇总所需 buckets（默认 extras + nerd-fonts，外加 tools.yaml 中显式声明的 bucket）
+$RequiredBuckets = [System.Collections.ArrayList]@('extras', 'nerd-fonts')
+{{- range .toolList }}
+{{-   $bucket := "" }}{{- if hasKey . "bucket" }}{{ $bucket = .bucket }}{{ end }}
+{{-   if and $bucket (ne $bucket "main") }}
+if ($RequiredBuckets -notcontains '{{ $bucket }}') { [void]$RequiredBuckets.Add('{{ $bucket }}') }
+{{-   end }}
+{{- end }}
+
 # 修复 Git safe.directory（Git 2.35.2+ 拒绝 dubious ownership 的目录）
 if (Get-Command git -ErrorAction SilentlyContinue) {
-    $scoopDirs = @(
-        "$ScoopDir/apps/scoop/current"
+    $scoopDirs = [System.Collections.ArrayList]@(
+        "$ScoopDir/apps/scoop/current",
         "$ScoopDir/buckets/main"
-        "$ScoopDir/buckets/extras"
-        "$ScoopDir/buckets/nerd-fonts"
     )
+    foreach ($b in $RequiredBuckets) {
+        [void]$scoopDirs.Add("$ScoopDir/buckets/$b")
+    }
     foreach ($d in $scoopDirs) {
         $dNorm = $d -replace '\\', '/'
         $existing = git config --global --get-all safe.directory 2>$null
@@ -162,7 +183,7 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
 Write-Host "`n[3/9] 配置 Scoop buckets ..." -ForegroundColor Cyan
 
 $buckets = scoop bucket list 2>$null | Select-Object -ExpandProperty Name -ErrorAction SilentlyContinue
-foreach ($bucket in @('extras', 'nerd-fonts')) {
+foreach ($bucket in $RequiredBuckets) {
     if ($buckets -notcontains $bucket) {
         Write-Host "  添加 $bucket bucket ..." -ForegroundColor Gray
         try {
@@ -188,8 +209,8 @@ if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) {
     Write-Host "  安装 PowerShell 7 ..." -ForegroundColor Yellow
     try {
         scoop install pwsh
-        Add-Result -Name 'PowerShell 7' -Status 'success' -Detail (
-            (Get-Command pwsh -ErrorAction SilentlyContinue) ? '' : '需重启终端')
+        $pwshDetail = if (Get-Command pwsh -ErrorAction SilentlyContinue) { '' } else { '需重启终端' }
+        Add-Result -Name 'PowerShell 7' -Status 'success' -Detail $pwshDetail
     }
     catch {
         Add-Result -Name 'PowerShell 7' -Status 'failed' -Detail "$_"
@@ -200,19 +221,33 @@ else {
     Add-Result -Name 'PowerShell 7' -Status 'skipped' -Detail '已安装'
 }
 
-# 设为 Windows Terminal 默认
-$wtSettingsPath = "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json"
-if (Test-Path $wtSettingsPath) {
+# 解析当前可用的 pwsh 可执行文件路径（供后续模块安装与 Profile 探测使用）
+$PwshExe = $null
+$pwshCmd = Get-Command pwsh -ErrorAction SilentlyContinue
+if ($pwshCmd) {
+    $PwshExe = $pwshCmd.Source
+} elseif (Test-Path "$ScoopDir\apps\pwsh\current\pwsh.exe") {
+    $PwshExe = "$ScoopDir\apps\pwsh\current\pwsh.exe"
+}
+
+# 设为 Windows Terminal 默认 shell（同时兼容商店正式版、Preview 版与 Scoop/解包版，强制 UTF-8 读写防乱码）
+$wtCandidates = @(
+    "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json",
+    "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\LocalState\settings.json",
+    "$env:LOCALAPPDATA\Microsoft\Windows Terminal\settings.json"
+)
+$wtSettingsPath = $wtCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($wtSettingsPath) {
     Write-Host "  配置 Windows Terminal 默认 shell ..." -ForegroundColor Gray
     try {
-        $wtSettings = Get-Content $wtSettingsPath -Raw | ConvertFrom-Json
+        $wtRaw = [System.IO.File]::ReadAllText($wtSettingsPath, [System.Text.Encoding]::UTF8)
+        $wtSettings = $wtRaw | ConvertFrom-Json
         $pwshProfile = $wtSettings.profiles.list | Where-Object {
-            $_.name -like "*PowerShell*" -and $_.source -eq "Windows.Terminal.PowershellCore"
-        }
+            $_.source -eq "Windows.Terminal.PowershellCore" -or $_.commandline -match '(?i)\bpwsh(\.exe)?\b'
+        } | Select-Object -First 1
         if ($pwshProfile) {
             $wtSettings.defaultProfile = $pwshProfile.guid
             $newJson = $wtSettings | ConvertTo-Json -Depth 100
-            # 用 .NET API 写 UTF-8 无 BOM
             [System.IO.File]::WriteAllText($wtSettingsPath, $newJson, [System.Text.UTF8Encoding]::new($false))
             Write-Host "  [OK] PowerShell 7 已设为默认 shell" -ForegroundColor Green
         }
@@ -239,61 +274,91 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "  [OK] Scoop 索引已更新" -ForegroundColor Green
 }
 
-# 工具清单（从 .chezmoidata/tools.yaml 自动生成）
+# 工具清单（从 .chezmoidata/tools.yaml 自动生成，支持显式 bucket）
 {{- range .toolList }}
 {{-   if .scoop }}
-{{-     $cmd := .cmd | default .scoop }}
-Install-ScoopPackage -Name "{{ .scoop }}" -DisplayName "{{ .name }}" -CommandName "{{ $cmd }}"
+{{-     $cmd := .scoop }}{{- if and (hasKey . "cmd") .cmd }}{{ $cmd = .cmd }}{{ end }}
+{{-     $bucket := "" }}{{- if hasKey . "bucket" }}{{ $bucket = .bucket }}{{ end }}
+{{-     $pkg := .scoop }}
+{{-     if and $bucket (ne $bucket "main") }}{{ $pkg = printf "%s/%s" $bucket .scoop }}{{ end }}
+Install-ScoopPackage -Name "{{ $pkg }}" -DisplayName "{{ .name }}" -CommandName "{{ $cmd }}"
 {{-   end }}
 {{- end }}
 
 $ErrorActionPreference = 'Stop'
 
 # ============================================================
-# 6. PSFzf 模块（PowerShell fzf 集成）
+# 6. PowerShell 7 模块（PSFzf + PSReadLine 2.3+）
+# 优先委托 pwsh 进程安装，确保落入 Documents\PowerShell\Modules 而非 PS 5.1 目录
 # ============================================================
-Write-Host "`n[6/9] 安装 PSFzf 模块 ..." -ForegroundColor Cyan
+Write-Host "`n[6/9] 安装 PowerShell 模块 (PSFzf / PSReadLine) ..." -ForegroundColor Cyan
 
-if (-not (Get-Module -ListAvailable PSFzf)) {
-    try {
-        Install-Module -Name PSFzf -Scope CurrentUser -Force -AllowClobber -SkipPublisherCheck 2>&1 | Out-Host
-        Write-Host "  [OK] PSFzf 安装完成" -ForegroundColor Green
-        Add-Result -Name 'PSFzf' -Status 'success'
+if ($PwshExe) {
+    # PSFzf
+    $hasPsFzf = & $PwshExe -NoLogo -NoProfile -NonInteractive -Command "if (Get-Module -ListAvailable PSFzf) { 'yes' } else { 'no' }" 2>$null
+    if ($hasPsFzf -eq 'yes') {
+        Write-Host "  [OK] PSFzf 已安装 (pwsh)" -ForegroundColor Green
+        Add-Result -Name 'PSFzf' -Status 'skipped' -Detail '已安装'
+    } else {
+        try {
+            & $PwshExe -NoLogo -NoProfile -NonInteractive -Command "Set-PSRepository -Name PSGallery -InstallationPolicy Trusted -ErrorAction SilentlyContinue; Install-Module -Name PSFzf -Scope CurrentUser -Force -AllowClobber -SkipPublisherCheck" 2>&1 | Out-Host
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "  [OK] PSFzf 安装完成 (pwsh)" -ForegroundColor Green
+                Add-Result -Name 'PSFzf' -Status 'success'
+            } else {
+                throw "pwsh Install-Module PSFzf exit code: $LASTEXITCODE"
+            }
+        } catch {
+            Write-Host "  [WARN] PSFzf 安装失败: $_" -ForegroundColor Yellow
+            Add-Result -Name 'PSFzf' -Status 'failed' -Detail "$_"
+        }
     }
-    catch {
+
+    # PSReadLine 2.3+
+    $psrlState = & $PwshExe -NoLogo -NoProfile -NonInteractive -Command "`$v = (Get-Module -ListAvailable PSReadLine | Sort-Object Version -Descending | Select-Object -First 1).Version; if (`$v -and `$v -ge [Version]'2.3.0') { ""ok:`$v"" } else { 'need' }" 2>$null
+    if ($psrlState -like 'ok:*') {
+        $ver = $psrlState.Substring(3)
+        Write-Host "  [OK] PSReadLine $ver 已满足 (>= 2.3)" -ForegroundColor Green
+        Add-Result -Name 'PSReadLine 2.3+' -Status 'skipped' -Detail "v$ver"
+    } else {
+        Write-Host "  升级 PSReadLine 到 2.3+ ..." -ForegroundColor Gray
+        try {
+            & $PwshExe -NoLogo -NoProfile -NonInteractive -Command "Set-PSRepository -Name PSGallery -InstallationPolicy Trusted -ErrorAction SilentlyContinue; Install-Module -Name PSReadLine -MinimumVersion 2.3 -Scope CurrentUser -Force -AllowClobber -SkipPublisherCheck" 2>&1 | Out-Host
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "  [OK] PSReadLine 已升级（重启 PowerShell 生效）" -ForegroundColor Green
+                Add-Result -Name 'PSReadLine 2.3+' -Status 'success' -Detail '需重启终端'
+            } else {
+                throw "pwsh Install-Module PSReadLine exit code: $LASTEXITCODE"
+            }
+        } catch {
+            Write-Host "  [WARN] PSReadLine 升级失败: $_" -ForegroundColor Yellow
+            Add-Result -Name 'PSReadLine 2.3+' -Status 'failed' -Detail "$_"
+        }
+    }
+}
+else {
+    # 极端兜底：pwsh 未装成时在当前 PS 5.1 中先补齐 TLS 1.2 与 NuGet Provider（兼容 -NonInteractive）
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        if (-not (Get-PackageProvider -ListAvailable -Name NuGet -ErrorAction SilentlyContinue)) {
+            Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
+        }
+        if (-not (Get-Module -ListAvailable PSFzf)) {
+            Install-Module -Name PSFzf -Scope CurrentUser -Force -AllowClobber -SkipPublisherCheck 2>&1 | Out-Host
+            Add-Result -Name 'PSFzf' -Status 'success' -Detail 'PS 5.1'
+        } else {
+            Add-Result -Name 'PSFzf' -Status 'skipped' -Detail '已安装'
+        }
+    } catch {
         Write-Host "  [WARN] PSFzf 安装失败: $_" -ForegroundColor Yellow
         Add-Result -Name 'PSFzf' -Status 'failed' -Detail "$_"
     }
 }
-else {
-    Write-Host "  [OK] PSFzf 已安装" -ForegroundColor Green
-    Add-Result -Name 'PSFzf' -Status 'skipped' -Detail '已安装'
-}
-
-# 升级 PSReadLine 到 2.3+ (PS 7 默认 2.0，2.3+ 才有完整 ListView 预测)
-$psrlMin = [Version]'2.3.0'
-$psrlInstalled = (Get-Module -ListAvailable PSReadLine | Sort-Object Version -Descending | Select-Object -First 1).Version
-if (-not $psrlInstalled -or $psrlInstalled -lt $psrlMin) {
-    Write-Host "  升级 PSReadLine 到 2.3+ ..." -ForegroundColor Gray
-    try {
-        Install-Module -Name PSReadLine -MinimumVersion 2.3 -Scope CurrentUser -Force -AllowClobber -SkipPublisherCheck 2>&1 | Out-Host
-        Write-Host "  [OK] PSReadLine 已升级（重启 PowerShell 生效）" -ForegroundColor Green
-        Add-Result -Name 'PSReadLine 2.3+' -Status 'success' -Detail '需重启终端'
-    }
-    catch {
-        Write-Host "  [WARN] PSReadLine 升级失败: $_" -ForegroundColor Yellow
-        Add-Result -Name 'PSReadLine 2.3+' -Status 'failed' -Detail "$_"
-    }
-}
-else {
-    Write-Host "  [OK] PSReadLine $psrlInstalled 已满足 (≥ 2.3)" -ForegroundColor Green
-    Add-Result -Name 'PSReadLine 2.3+' -Status 'skipped' -Detail "v$psrlInstalled"
-}
 
 # ============================================================
-# 7. YAZI_FILE_ONE 环境变量
+# 7. 跨平台共享环境变量（YAZI_FILE_ONE / YAZI_CONFIG_HOME / BAT_CONFIG_PATH）
 # ============================================================
-Write-Host "`n[7/9] 配置 YAZI_FILE_ONE 环境变量 ..." -ForegroundColor Cyan
+Write-Host "`n[7/9] 配置 Yazi & Bat 环境变量 ..." -ForegroundColor Cyan
 
 $fileExePath = $null
 $gitExecPath = & git --exec-path 2>$null
@@ -318,23 +383,38 @@ else {
     Add-Result -Name 'YAZI_FILE_ONE' -Status 'failed' -Detail "file.exe 未找到"
 }
 
+# 让 Windows 上的 yazi / bat / delta（含 cmd / Git Bash / VS Code 终端）统一共享 ~/.config 下的 Catppuccin 配置
+$yaziCfg = Join-Path $env:USERPROFILE ".config\yazi"
+$batCfg  = Join-Path $env:USERPROFILE ".config\bat\config"
+[System.Environment]::SetEnvironmentVariable("YAZI_CONFIG_HOME", $yaziCfg, "User")
+[System.Environment]::SetEnvironmentVariable("BAT_CONFIG_PATH", $batCfg, "User")
+$env:YAZI_CONFIG_HOME = $yaziCfg
+$env:BAT_CONFIG_PATH  = $batCfg
+Write-Host "  [OK] YAZI_CONFIG_HOME & BAT_CONFIG_PATH 已写入用户环境变量" -ForegroundColor Green
+
 # ============================================================
-# 8. 用户 PATH 一次性注入（profile 不再每次循环）
+# 8. 用户 PATH 一次性注入（提前创建 ~/.local/bin，避免首次不存在被跳过）
 # ============================================================
 Write-Host "`n[8/9] 注入用户 PATH ..." -ForegroundColor Cyan
 
+$LocalBin = Join-Path $env:USERPROFILE ".local\bin"
+if (-not (Test-Path $LocalBin)) {
+    New-Item -ItemType Directory -Force -Path $LocalBin | Out-Null
+}
+
 $ExtraPaths = @(
     "$env:USERPROFILE\bin",
-    "$env:USERPROFILE\.local\bin"
+    $LocalBin
 )
 
 $userPath = [System.Environment]::GetEnvironmentVariable('PATH', 'User')
+if (-not $userPath) { $userPath = '' }
 $userPathSet = ($userPath -split ';') | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') }
 $pathChanged = $false
 
 foreach ($p in $ExtraPaths) {
     if ((Test-Path $p) -and ($userPathSet -notcontains $p.TrimEnd('\'))) {
-        $userPath = "$p;$userPath"
+        $userPath = if ($userPath) { "$p;$userPath" } else { $p }
         $pathChanged = $true
         Write-Host "  添加到用户 PATH: $p" -ForegroundColor Gray
     }
@@ -351,16 +431,22 @@ else {
 }
 
 # ============================================================
-# 9. PowerShell Profile 同步（处理 Documents 重定向）
+# 9. PowerShell 7 Profile 同步（处理 OneDrive Documents 重定向）
+# 注意：绝不回退查询 powershell.exe (5.1) 的 $PROFILE（其目录为 WindowsPowerShell）
 # ============================================================
-Write-Host "`n[9/9] 同步 PowerShell Profile ..." -ForegroundColor Cyan
+Write-Host "`n[9/9] 同步 PowerShell 7 Profile ..." -ForegroundColor Cyan
 
 $chezmoiProfile = Join-Path $env:USERPROFILE "Documents\PowerShell\Microsoft.PowerShell_profile.ps1"
-# 用 -NoProfile 跳过用户 profile 加载（避免 profile 错误污染 stdout，例如 PSReadLine 在
-# 非交互式终端下报 virtual terminal 错误，会让 echo $PROFILE 返回空字符串）
-$actualProfile = & pwsh -NoLogo -NonInteractive -NoProfile -Command 'echo $PROFILE' 2>$null
+$actualProfile = $null
+if ($PwshExe) {
+    $actualProfile = (& $PwshExe -NoLogo -NonInteractive -NoProfile -Command '$PROFILE' 2>$null | Select-Object -First 1)
+    if ($actualProfile) { $actualProfile = $actualProfile.Trim() }
+}
 if (-not $actualProfile) {
-    $actualProfile = & powershell -NoLogo -NonInteractive -NoProfile -Command 'echo $PROFILE' 2>$null
+    $myDocs = [System.Environment]::GetFolderPath('MyDocuments')
+    if ($myDocs) {
+        $actualProfile = Join-Path $myDocs "PowerShell\Microsoft.PowerShell_profile.ps1"
+    }
 }
 
 if ($actualProfile -and $chezmoiProfile -and ($actualProfile -ne $chezmoiProfile) -and (Test-Path $chezmoiProfile)) {
@@ -381,7 +467,7 @@ else {
 }
 
 # ============================================================
-# Nerd Font
+# Nerd Font（Scoop nerd-fonts/Meslo-NF -> MesloLGS Nerd Font Mono）
 # ============================================================
 Write-Host "`n[+] 检查 Nerd Font ..." -ForegroundColor Cyan
 
@@ -389,10 +475,11 @@ $fontInstalled = $false
 $sysFonts = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts' -ErrorAction SilentlyContinue
 if ($sysFonts) {
     foreach ($font in $sysFonts.PSObject.Properties) {
-        if ($font.Name -like "*Meslo*Nerd*") { $fontInstalled = $true; break }
+        if ($font.Name -like "*Meslo*Nerd*" -or $font.Name -like "*Meslo*NF*") { $fontInstalled = $true; break }
     }
 }
 if (-not $fontInstalled -and (Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\*Meslo*Nerd*")) { $fontInstalled = $true }
+if (-not $fontInstalled -and (Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\*Meslo*NF*")) { $fontInstalled = $true }
 if (-not $fontInstalled -and (Test-Path "$ScoopDir\apps\Meslo-NF")) { $fontInstalled = $true }
 
 if ($fontInstalled) {
@@ -470,9 +557,9 @@ if ($script:Results.Failed.Count -gt 0) {
 # 后续步骤
 Write-Host ""
 Write-Host "📝 后续步骤:" -ForegroundColor Cyan
-Write-Host "  1. 重启 PowerShell / Windows Terminal"
-Write-Host "  2. 在 Windows Terminal 设置中将字体设为 'MesloLGS Nerd Font'"
-Write-Host "  3. 享受你的新终端环境！"
+Write-Host "  1. 重启 PowerShell 7 (pwsh) / Windows Terminal"
+Write-Host "  2. 在 Windows Terminal 设置中将字体设为 'MesloLGS Nerd Font Mono'（或运行 scripts\fix_windows_style.ps1 自动写入）"
+Write-Host "  3. 若首次是在旧版 PowerShell 5.1 中初始化，装好 pwsh 后可执行一次 chezmoi init 更新脚本解释器"
 Write-Host ""
 
 exit 0

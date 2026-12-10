@@ -107,10 +107,11 @@
 	wip = !git add -A && git commit -m "WIP"
 {{- $gh := lookPath "gh" }}
 {{- if $gh }}
+{{- $ghSafe := $gh | replace "\\" "/" | replace "'" "'\\''" }}
 [credential "https://github.com"]
 	helper = 
-	helper = !{{ $gh | replace "\\" "/" }} auth git-credential
+	helper = !'{{ $ghSafe }}' auth git-credential
 [credential "https://gist.github.com"]
 	helper = 
-	helper = !{{ $gh | replace "\\" "/" }} auth git-credential
+	helper = !'{{ $ghSafe }}' auth git-credential
 {{- end }}

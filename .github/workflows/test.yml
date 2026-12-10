@@ -95,7 +95,7 @@ jobs:
             Write-Host "[OK] $($_.Name)"
           }
 
-      - name: Syntax check repo PowerShell sources (Windows)
+      - name: Syntax check repo PowerShell sources (Windows, pwsh 7)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -108,7 +108,26 @@ jobs:
               Write-Error "Parse error in $($f.FullName): $($errors -join ', ')"
               exit 1
             }
-            Write-Host "[OK] $($f.FullName)"
+            Write-Host "[OK] pwsh: $($f.FullName)"
+          }
+
+      - name: Syntax check PowerShell 5.1 compatibility (Windows, powershell.exe)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          # 全新 Windows 10/11 首次初始化时只有 Windows PowerShell 5.1 (powershell.exe)，
+          # 必须确保渲染出的安装脚本与仓库 .ps1 不含 ?? / ?: 等 PS 7+ 专属语法且 UTF-8 解析无误
+          $targets = @()
+          $targets += Get-ChildItem /tmp/rendered/*.ps1 -ErrorAction SilentlyContinue
+          $targets += Get-ChildItem -Path Documents, scripts -Recurse -Filter *.ps1 -ErrorAction SilentlyContinue
+          foreach ($f in $targets) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors)
+            if ($errors.Count -gt 0) {
+              Write-Error "PS 5.1 parse error in $($f.FullName): $($errors -join ', ')"
+              exit 1
+            }
+            Write-Host "[OK] powershell 5.1: $($f.FullName)"
           }
 
   # ============================================================

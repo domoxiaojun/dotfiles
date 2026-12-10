@@ -1,14 +1,35 @@
 # =========================
-# PowerShell Profile - Domo's Dotfiles
+# PowerShell 7 Profile - Domo's Dotfiles
 # 由 chezmoi 管理，功能对标 .zshrc
 # =========================
 
 
 # =========================
-# Locale / Encoding
+# Locale / Encoding & 跨平台配置路径共享
 # =========================
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+# 让 Windows 上的 bat / delta / yazi 直接复用 ~/.config 下的 Catppuccin Mocha 配置
+if (-not $env:BAT_CONFIG_PATH) {
+    $env:BAT_CONFIG_PATH = Join-Path $env:USERPROFILE '.config\bat\config'
+}
+if (-not $env:YAZI_CONFIG_HOME) {
+    $env:YAZI_CONFIG_HOME = Join-Path $env:USERPROFILE '.config\yazi'
+}
+
+
+# =========================
+# PATH 扩展（前置执行，确保后续工具探测能命中 ~/.local/bin 与 ~/bin）
+# =========================
+$ExtraPaths = @(
+    "$env:USERPROFILE\bin",
+    "$env:USERPROFILE\.local\bin"
+)
+$pathsToAdd = $ExtraPaths | Where-Object { (Test-Path $_) -and ($env:PATH -notlike "*$_*") }
+if ($pathsToAdd) {
+    $env:PATH = "$($pathsToAdd -join ';');$env:PATH"
+}
 
 
 # =========================
@@ -31,12 +52,42 @@ if (Get-Module -ListAvailable -Name PSReadLine) {
 
 
 # =========================
-# PSFzf - fzf 集成（Ctrl+R 历史搜索 / Ctrl+T 文件搜索）
+# fzf 默认行为（Catppuccin Mocha 配色 / fd 后端 / bat & lsd 预览）
+# 必须在 PSFzf 加载前设置环境变量
+# =========================
+if (Get-Command fzf -ErrorAction SilentlyContinue) {
+    $env:FZF_DEFAULT_OPTS = @"
+--height 60% --layout=reverse --border=rounded --info=inline
+--color=bg+:#313244,bg:#1e1e2e,spinner:#f5e0dc,hl:#f38ba8
+--color=fg:#cdd6f4,header:#f38ba8,info:#cba6f7,pointer:#f5e0dc
+--color=marker:#b4befe,fg+:#cdd6f4,prompt:#cba6f7,hl+:#f38ba8
+"@
+
+    if (Get-Command fd -ErrorAction SilentlyContinue) {
+        $env:FZF_DEFAULT_COMMAND = 'fd --type f --hidden --follow --exclude .git'
+        $env:FZF_CTRL_T_COMMAND  = $env:FZF_DEFAULT_COMMAND
+        $env:FZF_ALT_C_COMMAND   = 'fd --type d --hidden --follow --exclude .git'
+    }
+
+    if (Get-Command bat -ErrorAction SilentlyContinue) {
+        $env:FZF_CTRL_T_OPTS = '--preview "bat --color=always --style=numbers --line-range=:200 {}" --preview-window=right:60%:wrap'
+    }
+
+    if (Get-Command lsd -ErrorAction SilentlyContinue) {
+        $env:FZF_ALT_C_OPTS = '--preview "lsd --tree --depth 2 --color=always {}" --preview-window=right:50%'
+    }
+
+    $env:FZF_CTRL_R_OPTS = '--preview "echo {}" --preview-window=down:3:hidden:wrap --bind "?:toggle-preview"'
+}
+
+
+# =========================
+# PSFzf - fzf 集成（Ctrl+R 历史 / Ctrl+T 文件 / Alt+C 目录跳转）
 # =========================
 if (Get-Module -ListAvailable PSFzf) {
     try {
         Import-Module PSFzf
-        Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' -PSReadlineChordReverseHistory 'Ctrl+r'
+        Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' -PSReadlineChordReverseHistory 'Ctrl+r' -PSReadlineChordSetLocation 'Alt+c'
     } catch {
         # PSFzf 加载失败不影响其他功能
     }
@@ -44,27 +95,55 @@ if (Get-Module -ListAvailable PSFzf) {
 
 
 # =========================
-# Starship Prompt
+# 工具 init 缓存（按可执行文件 LastWriteTimeUtc 失效，免除每次新开标签页的子进程开销）
 # =========================
-if (Get-Command starship -ErrorAction SilentlyContinue) {
+function Invoke-DotfilesCachedInit {
+    param(
+        [Parameter(Mandatory = $true)][string]$Tool,
+        [Parameter(Mandatory = $true)][string[]]$InitArgs,
+        [Parameter(Mandatory = $true)][string]$CacheFile
+    )
+    $cmd = Get-Command $Tool -ErrorAction SilentlyContinue
+    if (-not $cmd -or -not $cmd.Source) { return }
     try {
-        Invoke-Expression (&starship init powershell)
-    } catch { }
+        $binTime = (Get-Item -LiteralPath $cmd.Source).LastWriteTimeUtc
+        $needRefresh = (-not (Test-Path -LiteralPath $CacheFile)) -or
+                       ((Get-Item -LiteralPath $CacheFile).LastWriteTimeUtc -lt $binTime) -or
+                       ((Get-Item -LiteralPath $CacheFile).Length -eq 0)
+        if ($needRefresh) {
+            $cacheDir = Split-Path -Parent $CacheFile
+            if (-not (Test-Path -LiteralPath $cacheDir)) {
+                New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+            }
+            $scriptText = (& $cmd.Source @InitArgs 2>$null | Out-String)
+            if ($scriptText -and $scriptText.Trim().Length -gt 0) {
+                [System.IO.File]::WriteAllText($CacheFile, $scriptText, [System.Text.UTF8Encoding]::new($false))
+            }
+        }
+        if (Test-Path -LiteralPath $CacheFile) {
+            . $CacheFile
+        }
+    } catch {
+        # 缓存异常时回退为直接内存初始化，绝不阻塞终端启动
+        try { Invoke-Expression (& $cmd.Source @InitArgs | Out-String) } catch { }
+    }
 }
 
+$DotfilesCacheDir = if ($env:LOCALAPPDATA) {
+    Join-Path $env:LOCALAPPDATA 'chezmoi-cache'
+} else {
+    Join-Path $env:USERPROFILE '.cache\powershell'
+}
 
-# =========================
+# Starship Prompt (starship init powershell --print-full-init)
+Invoke-DotfilesCachedInit -Tool 'starship' -InitArgs @('init', 'powershell', '--print-full-init') -CacheFile (Join-Path $DotfilesCacheDir 'starship-init.ps1')
+
 # zoxide（智能 cd，'z foo' 跳到含 foo 的常用目录）
-# =========================
-if (Get-Command zoxide -ErrorAction SilentlyContinue) {
-    try {
-        Invoke-Expression (& { (zoxide init powershell | Out-String) })
-    } catch { }
-}
+Invoke-DotfilesCachedInit -Tool 'zoxide' -InitArgs @('init', 'powershell') -CacheFile (Join-Path $DotfilesCacheDir 'zoxide-init.ps1')
 
 
 # =========================
-# EDITOR 智能选择（code -w > nvim > vim > notepad）
+# EDITOR 智能选择（code --wait > nvim > vim > notepad）
 # =========================
 if (-not $env:EDITOR) {
     if (Get-Command code -ErrorAction SilentlyContinue) {
@@ -81,7 +160,7 @@ if (-not $env:EDITOR) {
 
 
 # =========================
-# 别名 - 终端美化工具（24-bit 真彩色）
+# 别名 - 终端美化工具 & Git 快捷命令
 # =========================
 
 # lsd - 彩色 ls（带图标和文件类型）
@@ -111,16 +190,20 @@ if (Get-Command btop -ErrorAction SilentlyContinue) {
     function top { btop @args }
 }
 
+# Git 快捷命令（保留 PowerShell 内置别名 gl=Get-Location / gp=Get-ItemProperty / gm=Get-Member 不覆盖；
+# 如需覆盖可在 ~/.profile.local.ps1 中自行 Remove-Alias 后重定义）
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    function g   { git @args }
+    function ga  { git add @args }
+    function gcm { git commit -m @args }
+    function gst { git status @args }
+}
+
 
 # =========================
-# PATH 扩展（一次性追加，用户级 PATH 通过安装脚本永久注入）
-# 这里只兜底处理：当前会话已有 USER PATH 未生效时的情况
+# 本机专属扩展钩子（不纳入 chezmoi，等价于 Unix 的 ~/.zshrc.local）
 # =========================
-$ExtraPaths = @(
-    "$env:USERPROFILE\bin",
-    "$env:USERPROFILE\.local\bin"
-)
-$pathsToAdd = $ExtraPaths | Where-Object { (Test-Path $_) -and ($env:PATH -notlike "*$_*") }
-if ($pathsToAdd) {
-    $env:PATH = "$($pathsToAdd -join ';');$env:PATH"
+$LocalProfile = Join-Path $env:USERPROFILE '.profile.local.ps1'
+if (Test-Path -LiteralPath $LocalProfile) {
+    . $LocalProfile
 }

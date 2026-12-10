@@ -39,6 +39,12 @@
 - tmux TPM 未装时友好提示
 
 ### Fixed
+- Windows 全面适配加固（`run_onchange_windows_install-packages.ps1.tmpl` v3.2.0 / `scripts/fix_windows_style.ps1` / `Documents/PowerShell/Microsoft.PowerShell_profile.ps1` / `dot_gitconfig.tmpl`）：
+  - 消除 PS 7+ 专属语法（`??`、`?:`）并在渲染出的 Windows 安装脚本首字节注入 UTF-8 BOM，彻底修复全新 Win10/11 在自带 Windows PowerShell 5.1 下 `chezmoi init --apply` 解析崩溃与中文编码错位问题；CI 新增 `powershell.exe` 5.1 语法阻断检查
+  - 安装 `PSFzf` 与 `PSReadLine 2.3+` 时优先委托刚装好的 `pwsh` 进程执行，确保模块落入 PowerShell 7 目录并避开 PS 5.1 `-NonInteractive` 下的 NuGet/TLS 1.2 阻塞
+  - 兼容以管理员权限首次安装 Scoop（自动传 `-RunAsAdmin`）、落实 `tools.yaml` 的 `bucket` 字段、兼容 Windows Terminal 商店版/Preview/解包版路径并强制 UTF-8 无 BOM 读写防乱码，统一 Nerd Fonts v3 字体族名 `MesloLGS Nerd Font Mono`
+  - `dot_gitconfig.tmpl` 为 `gh` 凭据助手路径补齐单引号转义，兼容 Windows `C:\Program Files\GitHub CLI\gh.exe` 等含空格路径
+  - PowerShell Profile 对齐 Unix 体验：补齐 `fzf` Catppuccin Mocha 配色/`fd` 后端/`bat` & `lsd` 预览、`Alt+C` 目录跳转、`starship`/`zoxide` 按二进制时间戳缓存初始化、`BAT_CONFIG_PATH` & `YAZI_CONFIG_HOME` 共享配置、Git 快捷函数（`g`/`ga`/`gcm`/`gst`）及 `~/.profile.local.ps1` 本机扩展钩子
 - `dot_pi/agent/modify_settings.json`：将静态 `settings.json` 改为 `chezmoi` `modify_` 合并脚本，仓库统一托管 `packages`/`skills`/`modelThinkingLevels`/功能开关，同时保留本机 Pi 动态写入的 `extensionChangelogVersions` 等运行时字段，彻底消除 `chezmoi status` 与 `chezmoi-check` 的常态漂移
 - `run_onchange_after_90-install-pi-packages.sh.tmpl`：判断已安装 npm 扩展目录时自动剥离 `@version` 版本号后缀，兼容锁版本写法
 - `.chezmoiignore` & `private_dot_config/ghostty/config.tmpl`：Windows 平台补齐忽略 `.config/yazi/`、`.config/cortexkit/`、`.pi/`；移除 Ghostty 旧版 `shift+enter=text:\n` 降级映射以完整保留 CSI-u `Shift+Enter` 事件转发
