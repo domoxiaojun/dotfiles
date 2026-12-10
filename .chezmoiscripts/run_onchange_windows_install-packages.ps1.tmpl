@@ -1,8 +1,11 @@
 {{ if eq .chezmoi.os "windows" -}}{{ "\uFEFF" }}# Windows 包安装脚本
 # chezmoi apply 时自动执行（同时兼容 Windows PowerShell 5.1 与 PowerShell 7+）
-# version: 3.2.0
+# version: 3.3.0
 #
 # 修改记录:
+#   3.3.0 - 改用 nerd-fonts/Meslo-NF-Mono 对齐 MesloLGS Nerd Font Mono、补齐 HKCU 字体检测、
+#           Scoop safe.directory 写入 ~/.gitconfig.local 消除漂移、消除 PS 5.1 传参嵌套双引号、
+#           GPO ExecutionPolicy 容错、WT defaultProfile Add-Member 与 JSONC 注释兼容
 #   3.2.0 - 全面兼容全新机器的 Windows PowerShell 5.1（消除 ?? 与 ?: 语法、注入 UTF-8 BOM、
 #           UTF-8 读写 Windows Terminal settings.json、管理员模式装 Scoop、委托 pwsh 安装模块、
 #           支持 tools.yaml bucket 字段、统一 MesloLGS Nerd Font Mono 与共享 BAT/YAZI 配置变量）
@@ -34,7 +37,7 @@ function Add-Result {
 }
 
 Write-Host "`n========================================" -ForegroundColor Cyan
-Write-Host "  Windows 终端工具安装脚本 v3.2.0" -ForegroundColor Cyan
+Write-Host "  Windows 终端工具安装脚本 v3.3.0" -ForegroundColor Cyan
 Write-Host "========================================`n" -ForegroundColor Cyan
 
 # ============================================================
@@ -98,7 +101,7 @@ if (-not $ScoopDir) { $ScoopDir = "$env:USERPROFILE\scoop" }
 if (-not (Get-Command scoop -ErrorAction SilentlyContinue) -and -not (Test-Path "$ScoopDir\shims\scoop.cmd")) {
     Write-Host "  Scoop 未安装，正在安装..." -ForegroundColor Yellow
     try {
-        Set-ExecutionPolicy RemoteSigned -Scope CurrentUser -Force
+        try { Set-ExecutionPolicy RemoteSigned -Scope CurrentUser -Force } catch { }
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
         if ($isAdmin) {
@@ -160,7 +163,9 @@ if ($RequiredBuckets -notcontains '{{ $bucket }}') { [void]$RequiredBuckets.Add(
 {{- end }}
 
 # 修复 Git safe.directory（Git 2.35.2+ 拒绝 dubious ownership 的目录）
+# 写入 ~/.gitconfig.local（由 ~/.gitconfig 的 [include] 加载），避免污染托管的 ~/.gitconfig 产生 chezmoi 漂移
 if (Get-Command git -ErrorAction SilentlyContinue) {
+    $localGitConfig = Join-Path $env:USERPROFILE ".gitconfig.local"
     $scoopDirs = [System.Collections.ArrayList]@(
         "$ScoopDir/apps/scoop/current",
         "$ScoopDir/buckets/main"
@@ -170,9 +175,9 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
     }
     foreach ($d in $scoopDirs) {
         $dNorm = $d -replace '\\', '/'
-        $existing = git config --global --get-all safe.directory 2>$null
+        $existing = if (Test-Path $localGitConfig) { git config --file $localGitConfig --get-all safe.directory 2>$null } else { @() }
         if ($existing -notcontains $dNorm) {
-            git config --global --add safe.directory $dNorm 2>$null
+            git config --file $localGitConfig --add safe.directory $dNorm 2>$null
         }
     }
 }
@@ -241,12 +246,16 @@ if ($wtSettingsPath) {
     Write-Host "  配置 Windows Terminal 默认 shell ..." -ForegroundColor Gray
     try {
         $wtRaw = [System.IO.File]::ReadAllText($wtSettingsPath, [System.Text.Encoding]::UTF8)
+        if ($PSVersionTable.PSVersion.Major -lt 6) {
+            # PS 5.1 的 ConvertFrom-Json 不支持 JSONC 全行 // 注释，先安全剔除
+            $wtRaw = (($wtRaw -split "\r?\n") | Where-Object { $_ -notmatch '^\s*//' }) -join "`n"
+        }
         $wtSettings = $wtRaw | ConvertFrom-Json
         $pwshProfile = $wtSettings.profiles.list | Where-Object {
             $_.source -eq "Windows.Terminal.PowershellCore" -or $_.commandline -match '(?i)\bpwsh(\.exe)?\b'
         } | Select-Object -First 1
-        if ($pwshProfile) {
-            $wtSettings.defaultProfile = $pwshProfile.guid
+        if ($pwshProfile -and $pwshProfile.guid) {
+            $wtSettings | Add-Member -NotePropertyName 'defaultProfile' -NotePropertyValue $pwshProfile.guid -Force
             $newJson = $wtSettings | ConvertTo-Json -Depth 100
             [System.IO.File]::WriteAllText($wtSettingsPath, $newJson, [System.Text.UTF8Encoding]::new($false))
             Write-Host "  [OK] PowerShell 7 已设为默认 shell" -ForegroundColor Green
@@ -314,8 +323,8 @@ if ($PwshExe) {
         }
     }
 
-    # PSReadLine 2.3+
-    $psrlState = & $PwshExe -NoLogo -NoProfile -NonInteractive -Command "`$v = (Get-Module -ListAvailable PSReadLine | Sort-Object Version -Descending | Select-Object -First 1).Version; if (`$v -and `$v -ge [Version]'2.3.0') { ""ok:`$v"" } else { 'need' }" 2>$null
+    # PSReadLine 2.3+（注意避免内层双引号，防止 PS 5.1 传参给 pwsh.exe 时截断）
+    $psrlState = & $PwshExe -NoLogo -NoProfile -NonInteractive -Command "`$v = (Get-Module -ListAvailable PSReadLine | Sort-Object Version -Descending | Select-Object -First 1).Version; if (`$v -and `$v -ge [Version]'2.3.0') { 'ok:' + `$v } else { 'need' }" 2>$null
     if ($psrlState -like 'ok:*') {
         $ver = $psrlState.Substring(3)
         Write-Host "  [OK] PSReadLine $ver 已满足 (>= 2.3)" -ForegroundColor Green
@@ -467,39 +476,41 @@ else {
 }
 
 # ============================================================
-# Nerd Font（Scoop nerd-fonts/Meslo-NF -> MesloLGS Nerd Font Mono）
+# Nerd Font（Scoop nerd-fonts/Meslo-NF-Mono -> MesloLGS Nerd Font Mono，与 macOS Ghostty 对齐）
 # ============================================================
 Write-Host "`n[+] 检查 Nerd Font ..." -ForegroundColor Cyan
 
 $fontInstalled = $false
-$sysFonts = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts' -ErrorAction SilentlyContinue
-if ($sysFonts) {
-    foreach ($font in $sysFonts.PSObject.Properties) {
-        if ($font.Name -like "*Meslo*Nerd*" -or $font.Name -like "*Meslo*NF*") { $fontInstalled = $true; break }
+foreach ($regPath in @('HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts')) {
+    $regFonts = Get-ItemProperty $regPath -ErrorAction SilentlyContinue
+    if ($regFonts) {
+        foreach ($font in $regFonts.PSObject.Properties) {
+            if ($font.Name -like "*Meslo*Nerd*Mono*") { $fontInstalled = $true; break }
+        }
     }
+    if ($fontInstalled) { break }
 }
-if (-not $fontInstalled -and (Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\*Meslo*Nerd*")) { $fontInstalled = $true }
-if (-not $fontInstalled -and (Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\*Meslo*NF*")) { $fontInstalled = $true }
-if (-not $fontInstalled -and (Test-Path "$ScoopDir\apps\Meslo-NF")) { $fontInstalled = $true }
+if (-not $fontInstalled -and (Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\*Meslo*NerdFontMono*")) { $fontInstalled = $true }
+if (-not $fontInstalled -and (Test-Path "$ScoopDir\apps\Meslo-NF-Mono")) { $fontInstalled = $true }
 
 if ($fontInstalled) {
-    Write-Host "  [OK] Meslo Nerd Font 已安装" -ForegroundColor Green
-    Add-Result -Name 'Meslo Nerd Font' -Status 'skipped' -Detail '已安装'
+    Write-Host "  [OK] MesloLGS Nerd Font Mono 已安装" -ForegroundColor Green
+    Add-Result -Name 'MesloLGS Nerd Font Mono' -Status 'skipped' -Detail '已安装'
 }
 else {
     try {
-        $output = scoop install Meslo-NF 2>&1
+        $output = scoop install nerd-fonts/Meslo-NF-Mono 2>&1
         $output | Out-Host
-        if (Test-Path "$ScoopDir\apps\Meslo-NF") {
-            Write-Host "  [OK] Meslo Nerd Font 安装完成" -ForegroundColor Green
-            Add-Result -Name 'Meslo Nerd Font' -Status 'success'
+        if (Test-Path "$ScoopDir\apps\Meslo-NF-Mono") {
+            Write-Host "  [OK] MesloLGS Nerd Font Mono 安装完成" -ForegroundColor Green
+            Add-Result -Name 'MesloLGS Nerd Font Mono' -Status 'success'
         }
         else {
-            Add-Result -Name 'Meslo Nerd Font' -Status 'failed' -Detail '安装后未检测到字体文件'
+            Add-Result -Name 'MesloLGS Nerd Font Mono' -Status 'failed' -Detail '安装后未检测到字体文件' -ScoopName 'nerd-fonts/Meslo-NF-Mono'
         }
     }
     catch {
-        Add-Result -Name 'Meslo Nerd Font' -Status 'failed' -Detail "$_"
+        Add-Result -Name 'MesloLGS Nerd Font Mono' -Status 'failed' -Detail "$_" -ScoopName 'nerd-fonts/Meslo-NF-Mono'
     }
 }
 
@@ -557,9 +568,11 @@ if ($script:Results.Failed.Count -gt 0) {
 # 后续步骤
 Write-Host ""
 Write-Host "📝 后续步骤:" -ForegroundColor Cyan
-Write-Host "  1. 重启 PowerShell 7 (pwsh) / Windows Terminal"
-Write-Host "  2. 在 Windows Terminal 设置中将字体设为 'MesloLGS Nerd Font Mono'（或运行 scripts\fix_windows_style.ps1 自动写入）"
-Write-Host "  3. 若首次是在旧版 PowerShell 5.1 中初始化，装好 pwsh 后可执行一次 chezmoi init 更新脚本解释器"
+Write-Host "  1. 重启 Windows Terminal 并打开 PowerShell 7 (pwsh)"
+Write-Host "  2. 在新开的 PowerShell 7 中再运行一次: chezmoi init --apply"
+Write-Host "     （将解释器从旧版 powershell 切换为 pwsh，并激活 delta / bat Catppuccin 主题 / gh 凭据助手）"
+Write-Host "  3. 在 Windows Terminal 中将字体设为 'MesloLGS Nerd Font Mono'，或运行："
+Write-Host "     pwsh -File `"$env:USERPROFILE\.local\share\chezmoi\scripts\fix_windows_style.ps1`""
 Write-Host ""
 
 exit 0

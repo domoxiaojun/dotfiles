@@ -3,43 +3,47 @@ $ErrorActionPreference = 'Stop'
 Write-Host "Starting Windows terminal diagnostics..." -ForegroundColor Cyan
 
 # ================================
-# 1. Check Nerd Font (Nerd Fonts v3 Meslo-NF -> MesloLGS Nerd Font Mono)
+# 1. Check Nerd Font (Prefer Nerd Fonts v3 Meslo-NF-Mono -> MesloLGS Nerd Font Mono)
 # ================================
 Write-Host "`n---------- 1. Font Check ----------"
-$FontTargetFace = "MesloLGS Nerd Font Mono"
-$FontInstalled = $false
+$HasMonoFont = $false
+$HasRegularFont = $false
+$ScoopDir = if ($env:SCOOP) { $env:SCOOP } else { "$env:USERPROFILE\scoop" }
 
-$FontsReg = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts' -ErrorAction SilentlyContinue
-if ($FontsReg) {
-    foreach ($font in $FontsReg.PSObject.Properties) {
-        if ($font.Name -like "*Meslo*Nerd*" -or $font.Name -like "*Meslo*NF*") {
-            $FontInstalled = $true
-            break
+foreach ($regPath in @('HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts')) {
+    $FontsReg = Get-ItemProperty $regPath -ErrorAction SilentlyContinue
+    if ($FontsReg) {
+        foreach ($font in $FontsReg.PSObject.Properties) {
+            if ($font.Name -like "*Meslo*Nerd*Mono*") { $HasMonoFont = $true }
+            elseif ($font.Name -like "*Meslo*Nerd*") { $HasRegularFont = $true }
         }
     }
 }
 
-if (-not $FontInstalled) {
-    if ((Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\*Meslo*Nerd*") -or
-        (Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\*Meslo*NF*")) {
-        $FontInstalled = $true
-    }
+if (-not $HasMonoFont -and ((Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\*Meslo*NerdFontMono*") -or (Test-Path "$ScoopDir\apps\Meslo-NF-Mono"))) {
+    $HasMonoFont = $true
+}
+if (-not $HasRegularFont -and ((Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\*Meslo*NerdFont-*") -or (Test-Path "$ScoopDir\apps\Meslo-NF"))) {
+    $HasRegularFont = $true
 }
 
-$ScoopDir = if ($env:SCOOP) { $env:SCOOP } else { "$env:USERPROFILE\scoop" }
-if (-not $FontInstalled -and ((Test-Path "$ScoopDir\apps\Meslo-NF") -or (Test-Path "$ScoopDir\apps\Meslo-NF-Mono"))) {
-    $FontInstalled = $true
+$FontTargetFace = if ($HasMonoFont) {
+    "MesloLGS Nerd Font Mono"
+} elseif ($HasRegularFont) {
+    "MesloLGS Nerd Font"
+} else {
+    "MesloLGS Nerd Font Mono"
 }
 
-if ($FontInstalled) {
-    Write-Host "[OK] Meslo Nerd Font is installed" -ForegroundColor Green
+if ($HasMonoFont -or $HasRegularFont) {
+    Write-Host "[OK] Meslo Nerd Font is installed (target face: $FontTargetFace)" -ForegroundColor Green
 }
 else {
     Write-Host "[WARN] Meslo Nerd Font not found" -ForegroundColor Yellow
-    Write-Host "   Attempting to install Meslo-NF via Scoop..." -ForegroundColor DarkGray
+    Write-Host "   Attempting to install nerd-fonts/Meslo-NF-Mono via Scoop..." -ForegroundColor DarkGray
     if (Get-Command scoop -ErrorAction SilentlyContinue) {
         scoop bucket add nerd-fonts 2>$null
-        scoop install Meslo-NF 2>$null
+        scoop install nerd-fonts/Meslo-NF-Mono 2>$null
         Write-Host "   Install command executed. Please restart terminal to confirm." -ForegroundColor Cyan
     }
     else {
@@ -64,6 +68,10 @@ if ($WT_Settings) {
     try {
         # Always read and write explicit UTF-8 without BOM (safe on both PS 5.1 and PS 7)
         $JsonContent = [System.IO.File]::ReadAllText($WT_Settings.FullName, [System.Text.Encoding]::UTF8)
+        if ($PSVersionTable.PSVersion.Major -lt 6) {
+            # Strip full-line JSONC comments for Windows PowerShell 5.1 ConvertFrom-Json
+            $JsonContent = (($JsonContent -split "\r?\n") | Where-Object { $_ -notmatch '^\s*//' }) -join "`n"
+        }
         $Json = $JsonContent | ConvertFrom-Json
 
         $CurrentDefaultFont = $null
@@ -72,12 +80,15 @@ if ($WT_Settings) {
             elseif ($Json.profiles.defaults.face) { $CurrentDefaultFont = $Json.profiles.defaults.face }
         }
 
-        if ($CurrentDefaultFont -like "*Meslo*Nerd*") {
+        if ($CurrentDefaultFont -eq $FontTargetFace) {
             Write-Host "[OK] Default font configured: $CurrentDefaultFont" -ForegroundColor Green
         }
         else {
-            Write-Host "[WARN] Default font is not Nerd Fonts v3 Meslo (current: $CurrentDefaultFont)" -ForegroundColor Yellow
+            Write-Host "[WARN] Default font mismatch (current: $CurrentDefaultFont, expected: $FontTargetFace)" -ForegroundColor Yellow
 
+            if (-not $Json.profiles) {
+                $Json | Add-Member -NotePropertyName "profiles" -NotePropertyValue ([pscustomobject]@{}) -Force
+            }
             if (-not $Json.profiles.defaults) {
                 $Json.profiles | Add-Member -NotePropertyName "defaults" -NotePropertyValue ([pscustomobject]@{}) -Force
             }

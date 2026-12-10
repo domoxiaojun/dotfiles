@@ -22,22 +22,22 @@ max_height = 900
 cache_dir = ""
 
 [opener]
-# 编辑器
+# 编辑器（Yazi 26+ %s/%s1 会自动按平台转义路径，避免 Windows 下 "%*" 双重引号 Bug）
 edit = [
-  { run = '${EDITOR:-vim} "$@"', block = true, for = "unix" },
-  { run = 'code "%*"', orphan = true, for = "windows" },
+  { run = '${EDITOR:-vim} %s', block = true, for = "unix" },
+  { run = 'code %s', orphan = true, for = "windows" },
 ]
 # 系统默认程序打开
 open = [
-  { run = 'open "$@"', desc = "Open", for = "macos" },
-  { run = 'xdg-open "$@"', desc = "Open", for = "linux" },
-  { run = 'start "" "%*"', orphan = true, desc = "Open", for = "windows" },
+  { run = 'open %s', desc = "Open", for = "macos" },
+  { run = 'xdg-open %s1', desc = "Open", for = "linux" },
+  { run = 'start "" %s1', orphan = true, desc = "Open", for = "windows" },
 ]
-# 在终端中运行
+# 在文件管理器中定位
 reveal = [
-  { run = 'open -R "$1"', desc = "Reveal in Finder", for = "macos" },
-  { run = 'nautilus --select "$1"', desc = "Reveal in Files", for = "linux" },
-  { run = 'explorer /select,"%1"', orphan = true, desc = "Reveal in Explorer", for = "windows" },
+  { run = 'open -R %s1', desc = "Reveal in Finder", for = "macos" },
+  { run = 'nautilus --select %s1', desc = "Reveal in Files", for = "linux" },
+  { run = 'explorer /select,%s1', orphan = true, desc = "Reveal in Explorer", for = "windows" },
 ]
 
 [open]

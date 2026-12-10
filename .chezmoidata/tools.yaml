@@ -136,6 +136,7 @@ toolList:
     apt: age
     dnf: age
     scoop: age
+    bucket: extras
     special: "chezmoi 加密文件解密工具"
   - name: rbw
     cmd: rbw

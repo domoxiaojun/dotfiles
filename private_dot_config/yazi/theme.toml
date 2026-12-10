@@ -30,7 +30,7 @@
 # mantle    = "#181825"
 # crust     = "#11111b"
 
-[manager]
+[mgr]
 cwd = { fg = "#94e2d5" }
 
 # 边框

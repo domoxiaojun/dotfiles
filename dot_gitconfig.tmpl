@@ -115,3 +115,7 @@
 	helper = 
 	helper = !'{{ $ghSafe }}' auth git-credential
 {{- end }}
+
+# 本机私有 Git 覆盖（不纳入 chezmoi，Windows Scoop safe.directory 等自动写入此处）
+[include]
+	path = ~/.gitconfig.local

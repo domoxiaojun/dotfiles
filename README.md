@@ -118,17 +118,21 @@ irm get.scoop.sh | iex
 # 通过 Scoop 安装 chezmoi
 scoop install chezmoi
 
-# 初始化并应用所有配置
+# 初始化并应用所有配置（首次会在旧版 PowerShell 5.1 中自动安装 PowerShell 7 与全套工具）
 chezmoi init --apply domoxiaojun
+
+# 重开 Windows Terminal 进入 PowerShell 7 (pwsh) 后再执行一次，
+# 以切换 chezmoi 解释器为 pwsh 并激活 delta / bat Catppuccin 主题 / gh 凭据助手
+chezmoi init --apply
 ```
 
 这条命令会：
 
 1. 安装 chezmoi
 2. 克隆此仓库
-3. 通过 Scoop 自动安装所有工具（starship, lsd, bat, delta, btop, glow, fzf, yazi, fd, ripgrep, fx）
-4. 安装 MesloLGS Nerd Font
-5. 配置 PowerShell 7 profile 和 Windows Terminal
+3. 通过 Scoop 自动安装所有工具（starship, lsd, bat, delta, btop, glow, fzf, yazi, fd, ripgrep, fx, zoxide, gh, age）
+4. 安装 `MesloLGS Nerd Font Mono`（`nerd-fonts/Meslo-NF-Mono`）
+5. 配置 PowerShell 7 profile、Windows Terminal、`bat`/`yazi` 跨平台共享主题与 `~/.gitconfig.local`（本机私有 Shell 钩子放在 `~/.profile.local.ps1`）
 
 ### 手动安装（分步骤）
 

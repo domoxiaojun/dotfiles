@@ -53,17 +53,18 @@ if (Get-Module -ListAvailable -Name PSReadLine) {
 
 # =========================
 # fzf 默认行为（Catppuccin Mocha 配色 / fd 后端 / bat & lsd 预览）
-# 必须在 PSFzf 加载前设置环境变量
+# 必须在 PSFzf 加载前设置环境变量；用数组 -join ' ' 避免 .ps1 CRLF 把 \r 带入参数
 # =========================
+$HasFd = [bool](Get-Command fd -ErrorAction SilentlyContinue)
 if (Get-Command fzf -ErrorAction SilentlyContinue) {
-    $env:FZF_DEFAULT_OPTS = @"
---height 60% --layout=reverse --border=rounded --info=inline
---color=bg+:#313244,bg:#1e1e2e,spinner:#f5e0dc,hl:#f38ba8
---color=fg:#cdd6f4,header:#f38ba8,info:#cba6f7,pointer:#f5e0dc
---color=marker:#b4befe,fg+:#cdd6f4,prompt:#cba6f7,hl+:#f38ba8
-"@
+    $env:FZF_DEFAULT_OPTS = @(
+        '--height 60% --layout=reverse --border=rounded --info=inline',
+        '--color=bg+:#313244,bg:#1e1e2e,spinner:#f5e0dc,hl:#f38ba8',
+        '--color=fg:#cdd6f4,header:#f38ba8,info:#cba6f7,pointer:#f5e0dc',
+        '--color=marker:#b4befe,fg+:#cdd6f4,prompt:#cba6f7,hl+:#f38ba8'
+    ) -join ' '
 
-    if (Get-Command fd -ErrorAction SilentlyContinue) {
+    if ($HasFd) {
         $env:FZF_DEFAULT_COMMAND = 'fd --type f --hidden --follow --exclude .git'
         $env:FZF_CTRL_T_COMMAND  = $env:FZF_DEFAULT_COMMAND
         $env:FZF_ALT_C_COMMAND   = 'fd --type d --hidden --follow --exclude .git'
@@ -87,7 +88,13 @@ if (Get-Command fzf -ErrorAction SilentlyContinue) {
 if (Get-Module -ListAvailable PSFzf) {
     try {
         Import-Module PSFzf
-        Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' -PSReadlineChordReverseHistory 'Ctrl+r' -PSReadlineChordSetLocation 'Alt+c'
+        $psFzfParams = @{
+            PSReadlineChordProvider       = 'Ctrl+t'
+            PSReadlineChordReverseHistory = 'Ctrl+r'
+            PSReadlineChordSetLocation    = 'Alt+c'
+        }
+        if ($HasFd) { $psFzfParams['EnableFd'] = $true }
+        Set-PsFzfOption @psFzfParams
     } catch {
         # PSFzf 加载失败不影响其他功能
     }
@@ -95,7 +102,7 @@ if (Get-Module -ListAvailable PSFzf) {
 
 
 # =========================
-# 工具 init 缓存（按可执行文件 LastWriteTimeUtc 失效，免除每次新开标签页的子进程开销）
+# 工具 init 缓存（追踪 Scoop .shim 指向的真实二进制时间戳，免除每次新开标签页的子进程开销）
 # =========================
 function Invoke-DotfilesCachedInit {
     param(
@@ -106,7 +113,18 @@ function Invoke-DotfilesCachedInit {
     $cmd = Get-Command $Tool -ErrorAction SilentlyContinue
     if (-not $cmd -or -not $cmd.Source) { return }
     try {
-        $binTime = (Get-Item -LiteralPath $cmd.Source).LastWriteTimeUtc
+        $binPath = $cmd.Source
+        # Scoop 升级通常不重写 shims\*.exe，优先追踪旁边 .shim 文件里的真实二进制路径
+        $shimFile = [System.IO.Path]::ChangeExtension($binPath, '.shim')
+        if (Test-Path -LiteralPath $shimFile) {
+            $shimLine = Get-Content -LiteralPath $shimFile -ErrorAction SilentlyContinue |
+                Where-Object { $_ -match '^\s*path\s*=\s*(.+)$' } | Select-Object -First 1
+            if ($shimLine -and ($shimLine -match '^\s*path\s*=\s*"?([^"]+)"?\s*$')) {
+                $realBin = $Matches[1].Trim()
+                if (Test-Path -LiteralPath $realBin) { $binPath = $realBin }
+            }
+        }
+        $binTime = (Get-Item -LiteralPath $binPath).LastWriteTimeUtc
         $needRefresh = (-not (Test-Path -LiteralPath $CacheFile)) -or
                        ((Get-Item -LiteralPath $CacheFile).LastWriteTimeUtc -lt $binTime) -or
                        ((Get-Item -LiteralPath $CacheFile).Length -eq 0)
@@ -161,11 +179,12 @@ if (-not $env:EDITOR) {
 
 # =========================
 # 别名 - 终端美化工具 & Git 快捷命令
+# 注：使用 Remove-Item Alias:\<name> -Force 兼容 PS 5.1 / 7 并清除 ReadOnly/AllScope 内置别名遮蔽
 # =========================
 
 # lsd - 彩色 ls（带图标和文件类型）
 if (Get-Command lsd -ErrorAction SilentlyContinue) {
-    Remove-Alias -Name ls -ErrorAction SilentlyContinue
+    Remove-Item Alias:\ls -Force -ErrorAction SilentlyContinue
     function ls { lsd @args }
     function ll { lsd -l @args }
     function la { lsd -la @args }
@@ -174,14 +193,15 @@ if (Get-Command lsd -ErrorAction SilentlyContinue) {
 
 # bat - 彩色 cat（语法高亮）
 if (Get-Command bat -ErrorAction SilentlyContinue) {
-    Remove-Alias -Name cat -ErrorAction SilentlyContinue
+    Remove-Item Alias:\cat -Force -ErrorAction SilentlyContinue
     function cat { bat --style=plain --paging=never @args }
     function catt { bat --paging=never @args }
     function batp { bat @args }
 }
 
-# glow - Markdown 渲染
+# glow - Markdown 渲染（清除 Windows 内置 AllScope 别名 md=mkdir；建目录仍用 mkdir）
 if (Get-Command glow -ErrorAction SilentlyContinue) {
+    Remove-Item Alias:\md -Force -ErrorAction SilentlyContinue
     function md { glow @args }
 }
 
@@ -190,9 +210,10 @@ if (Get-Command btop -ErrorAction SilentlyContinue) {
     function top { btop @args }
 }
 
-# Git 快捷命令（保留 PowerShell 内置别名 gl=Get-Location / gp=Get-ItemProperty / gm=Get-Member 不覆盖；
-# 如需覆盖可在 ~/.profile.local.ps1 中自行 Remove-Alias 后重定义）
+# Git 快捷命令（清除内置 ReadOnly 别名 gcm=Get-Command，保留 gl=Get-Location / gp=Get-ItemProperty / gm=Get-Member 不覆盖；
+# 如需覆盖 gl/gp/gm 可在 ~/.profile.local.ps1 中自行 Remove-Item Alias:\... -Force 后重定义）
 if (Get-Command git -ErrorAction SilentlyContinue) {
+    Remove-Item Alias:\gcm -Force -ErrorAction SilentlyContinue
     function g   { git @args }
     function ga  { git add @args }
     function gcm { git commit -m @args }
