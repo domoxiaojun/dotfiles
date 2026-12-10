@@ -50,7 +50,8 @@ scrollback-limit = 1000000000
 # ========================================
 
 # --- 换行 ---
-keybind = shift+enter=text:\n
+# 注：不配置 shift+enter=text:\n（旧版 Claude Code 兼容写法会把 Shift+Enter 降级为裸 LF，
+# 导致 tmux extended-keys 与 Pi 无法收到真正的 CSI-u Shift+Enter 事件；Ghostty 原生已支持 CSI-u）
 
 # --- 分屏工作流优化 ---
 # 创建分屏

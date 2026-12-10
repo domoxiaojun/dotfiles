@@ -39,6 +39,10 @@
 - tmux TPM 未装时友好提示
 
 ### Fixed
+- `dot_pi/agent/modify_settings.json`：将静态 `settings.json` 改为 `chezmoi` `modify_` 合并脚本，仓库统一托管 `packages`/`skills`/`modelThinkingLevels`/功能开关，同时保留本机 Pi 动态写入的 `extensionChangelogVersions` 等运行时字段，彻底消除 `chezmoi status` 与 `chezmoi-check` 的常态漂移
+- `run_onchange_after_90-install-pi-packages.sh.tmpl`：判断已安装 npm 扩展目录时自动剥离 `@version` 版本号后缀，兼容锁版本写法
+- `.chezmoiignore` & `private_dot_config/ghostty/config.tmpl`：Windows 平台补齐忽略 `.config/yazi/`、`.config/cortexkit/`、`.pi/`；移除 Ghostty 旧版 `shift+enter=text:\n` 降级映射以完整保留 CSI-u `Shift+Enter` 事件转发
+- `.github/workflows/test.yml`：升级至 `actions/checkout@v5`（Node 24 运行时，消除 Node 20 弃用告警），并将 `modify_settings.json` 纳入 `bash -n` 与阻断式 `shellcheck`；移除已完成的历史临时文件 `todos.md`
 - `run_onchange_darwin_install-packages.sh.tmpl`（v3.1.0）：全新 Mac 装完 Homebrew 后立即 `eval brew shellenv` 避免找不到 `brew`；将 `tools.yaml` 中 `ghostty.brew` 留空，统一由下方 `install_cask ghostty` 安装，消除重复以 formula 尝试安装的问题
 - `dot_gitconfig.tmpl`：通过 `lookPath "gh"` 条件生成 GitHub / Gist 的 `gh auth git-credential` 配置，消除本机 `chezmoi-check` 对 `.gitconfig` 的常态漂移告警
 

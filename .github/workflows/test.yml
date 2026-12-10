@@ -19,7 +19,7 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install chezmoi (Unix)
         if: runner.os != 'Windows'
@@ -70,7 +70,7 @@ jobs:
         shell: bash
         run: |
           # bash 语法检查
-          for f in /tmp/rendered/*.sh scripts/*.sh; do
+          for f in /tmp/rendered/*.sh scripts/*.sh dot_pi/agent/modify_settings.json; do
             [ -f "$f" ] && bash -n "$f" && echo "[OK] bash -n $f"
           done
           # zsh 语法检查（仅 macOS/Ubuntu 默认有 zsh，Linux 上需先装）
@@ -118,7 +118,7 @@ jobs:
     name: shellcheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install chezmoi
         run: sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
@@ -145,8 +145,8 @@ jobs:
             echo "shellcheck: $f"
             shellcheck -e SC1090,SC1091,SC2155,SC2034 -S warning "$f" || status=1
           done
-          # 仓库内的纯 shell 脚本（不经模板渲染，如部署到 ~/.local/bin 的工具与 hooks 脚本）
-          for f in dot_local/bin/* scripts/*.sh; do
+          # 仓库内的纯 shell 脚本（不经模板渲染，如部署到 ~/.local/bin 的工具、hooks 与 modify_ 脚本）
+          for f in dot_local/bin/* scripts/*.sh dot_pi/agent/modify_settings.json; do
             [ -f "$f" ] || continue
             echo "shellcheck: $f"
             shellcheck -e SC1090,SC1091,SC2155,SC2034 -S warning "$f" || status=1
@@ -160,7 +160,7 @@ jobs:
     name: yamllint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install yamllint
         run: pip install yamllint

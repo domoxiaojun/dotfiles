@@ -8,7 +8,6 @@ README.md
 LICENSE
 CHANGELOG.md
 CLAUDE.md
-todos.md
 .claude/
 .editorconfig
 .gitattributes
@@ -22,9 +21,13 @@ todos.md
 .zprofile
 .vimrc
 .config/ghostty/
-# bat 在 Windows 读 %APPDATA%\bat，btop 亦非 ~/.config 布局
+# bat/yazi 在 Windows 读 %APPDATA%，btop 亦非 ~/.config 布局
 .config/bat/
 .config/btop/
+.config/yazi/
+# Pi / CortexKit 配置（含 bash modify_ 脚本与本地 Unix Sumpter 路由）不在 Windows 部署
+.config/cortexkit/
+.pi/
 # chezmoi-check 是 bash 脚本，~/.local/bin 在 Windows 上也不在 PATH
 .local/bin/chezmoi-check
 {{ end }}

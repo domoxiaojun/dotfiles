@@ -1,5 +1,20 @@
+#!/usr/bin/env bash
+# ============================================================
+# chezmoi modify_ script for ~/.pi/agent/settings.json
+# - 仓库统一管理 packages / skills / modelThinkingLevels / 功能开关
+# - 自动保留本机 Pi 运行时动态写入的字段（如 extensionChangelogVersions /
+#   lastChangelogVersion / defaultProvider / defaultModel），彻底消除常态漂移
+# - 序列化格式对齐 Pi SettingsManager（2 空格缩进、末尾无换行）
+# ============================================================
+
+set -euo pipefail
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:${HOME}/.local/bin:${HOME}/bin:${PATH}"
+
+EXISTING="$(cat)"
+
+read -r -d '' MANAGED_JSON <<'EOF' || true
 {
-  "lastChangelogVersion": "1.9.0",
   "theme": "dark",
   "packages": [
     "npm:pi-web-access",
@@ -85,3 +100,38 @@
     "reasoningDrops": true
   }
 }
+EOF
+
+if command -v node >/dev/null 2>&1; then
+  EXISTING_JSON="${EXISTING}" MANAGED_JSON="${MANAGED_JSON}" node -e '
+    let existing = {};
+    const raw = (process.env.EXISTING_JSON || "").trim();
+    if (raw) {
+      try { existing = JSON.parse(raw); } catch { existing = {}; }
+    }
+    const managed = JSON.parse(process.env.MANAGED_JSON);
+    const merged = Object.assign({ lastChangelogVersion: "1.9.0" }, existing, managed);
+    process.stdout.write(JSON.stringify(merged, null, 2));
+  '
+  exit 0
+fi
+
+if command -v python3 >/dev/null 2>&1; then
+  EXISTING_JSON="${EXISTING}" MANAGED_JSON="${MANAGED_JSON}" python3 -c '
+import json, os, sys
+raw = (os.environ.get("EXISTING_JSON") or "").strip()
+existing = {}
+if raw:
+    try:
+        existing = json.loads(raw)
+    except Exception:
+        existing = {}
+managed = json.loads(os.environ["MANAGED_JSON"])
+merged = {"lastChangelogVersion": "1.9.0", **existing, **managed}
+sys.stdout.write(json.dumps(merged, indent=2, ensure_ascii=False))
+'
+  exit 0
+fi
+
+# 极端无 node / python3 环境兜底：直接输出托管配置（末尾无换行）
+printf '%s' "${MANAGED_JSON%$'\n'}"
