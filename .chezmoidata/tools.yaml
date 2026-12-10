@@ -111,11 +111,11 @@ toolList:
     special: "macOS 由 darwin 脚本 install_cask 单独安装（非 formula）；Ubuntu 用 mkasberg/ghostty-ubuntu 脚本；Fedora 用 COPR scottames/ghostty"
   - name: zsh-syntax-highlighting
     cmd: ""
-    brew: zsh-syntax-highlighting
+    brew: ""
     apt: zsh-syntax-highlighting
     dnf: zsh-syntax-highlighting
     scoop: ""
-    special: "shell 插件，无独立 cmd"
+    special: "Linux shell 插件；macOS 统一改用 zsh-fast-syntax-highlighting（.zshrc 保留老机回退）"
   - name: zsh-autosuggestions
     cmd: ""
     brew: zsh-autosuggestions

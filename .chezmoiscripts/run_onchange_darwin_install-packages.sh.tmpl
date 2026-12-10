@@ -2,7 +2,9 @@
 #!/bin/bash
 # 此脚本在 chezmoi apply 时自动运行
 # 用于安装必要的工具和依赖
-# version: 3.1.0  - 装完 Homebrew 后立即加载 brew shellenv；ghostty 仅走 cask 避免重复 formula 安装
+# version: 3.2.0  - 先探测加载已有 brew shellenv 再判安装；统一 brew update + HOMEBREW_NO_AUTO_UPDATE=1 加速；
+#                   跳过已手动安装的 /Applications/Ghostty.app；提示二次 chezmoi apply 激活 delta/bat/gh/rbw
+#          3.1.0  - 装完 Homebrew 后立即加载 brew shellenv；ghostty 仅走 cask 避免重复 formula 安装
 #          3.0.0  - 工具清单数据化 + zoxide + SHA 校验提示
 
 set -e
@@ -10,28 +12,33 @@ set -e
 echo "🚀 开始安装依赖工具..."
 
 # ============================================================
-# 安装 Homebrew
+# 安装 Homebrew（先加载已有路径，避免已装但未进 PATH 时误重跑安装器）
 # ============================================================
+load_brew_shellenv() {
+    if command -v brew &> /dev/null; then
+        return 0
+    fi
+    if [ -x /opt/homebrew/bin/brew ]; then
+        eval "$(/opt/homebrew/bin/brew shellenv)"
+    elif [ -x /usr/local/bin/brew ]; then
+        eval "$(/usr/local/bin/brew shellenv)"
+    fi
+}
+
+load_brew_shellenv
+
 # 安全提示：Homebrew 官方安装脚本，未做 SHA 校验；
 # 如需校验，先手动下载 install.sh 审查内容/核对摘要后再执行：
 #   curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh | shasum -a 256
 if ! command -v brew &> /dev/null; then
     echo "📦 安装 Homebrew..."
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    load_brew_shellenv
 else
-    echo "✅ Homebrew 已安装"
+    echo "✅ Homebrew 已安装 ($(brew --prefix))"
 fi
 
-# 兼容全新 Mac 首次装完 Homebrew 后尚未把 brew 写入 PATH 的场景
-if ! command -v brew &> /dev/null; then
-    if [ -x /opt/homebrew/bin/brew ]; then
-        eval "$(/opt/homebrew/bin/brew shellenv)"
-    elif [ -x /usr/local/bin/brew ]; then
-        eval "$(/usr/local/bin/brew shellenv)"
-    fi
-fi
-
-# 检查并安装 Git
+# 检查并安装 Git（若已有 Xcode CLT 或 brew git 则跳过）
 echo "📦 检查 Git..."
 if ! command -v git &> /dev/null; then
     echo "🔧 安装 Git..."
@@ -40,10 +47,13 @@ else
     echo "✅ Git 已安装"
 fi
 
+# 批量安装前统一更新一次索引，随后关闭每次 brew install 的重复自动更新开销
+export HOMEBREW_NO_AUTO_UPDATE=1
+
 # ============================================================
 # 从工具清单读取（chezmoi 模板渲染时注入）
 # ============================================================
-# 每行一个: <name> <brew_formula>，brew 为 "-" 时跳过
+# 每行一个: <name> <brew_formula>，brew 为空时跳过
 read -r -d '' BREW_TOOLS <<'EOF' || true
 {{- range .toolList -}}
 {{-   if .brew }}
@@ -92,7 +102,11 @@ install_cask() {
 
 echo ""
 echo "📦 安装 GUI 应用 / 字体..."
-install_cask ghostty
+if [ -d /Applications/Ghostty.app ] || [ -d "$HOME/Applications/Ghostty.app" ]; then
+    echo "   ✅ ghostty 已安装 (Applications)"
+else
+    install_cask ghostty
+fi
 install_cask font-meslo-lg-nerd-font
 
 # ============================================================
@@ -109,8 +123,9 @@ echo ""
 echo "✅ 所有依赖安装完成！"
 echo ""
 echo "📝 后续步骤："
-echo "  1. 重启终端"
-echo "  2. 启动 tmux 并按 Ctrl+s Shift+i 安装插件"
+echo "  1. 重启终端（加载完整 Homebrew PATH 与 zsh 补全）"
+echo "  2. 在新终端中再执行一次: chezmoi apply"
+echo "     （激活 delta / bat Catppuccin 主题 / gh 凭据助手，并可通过 rbw 自动恢复加密配置）"
+echo "  3. 启动 tmux 并按 Ctrl+s Shift+i 安装插件"
 echo "     Ctrl+s 已保留为 tmux 主前缀；交互式终端会自动关闭软件流控"
-echo "  3. 享受你的新终端环境！"
 {{ end -}}

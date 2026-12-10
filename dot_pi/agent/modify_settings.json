@@ -103,7 +103,7 @@ read -r -d '' MANAGED_JSON <<'EOF' || true
 EOF
 
 if command -v node >/dev/null 2>&1; then
-  EXISTING_JSON="${EXISTING}" MANAGED_JSON="${MANAGED_JSON}" node -e '
+  if MERGED="$(EXISTING_JSON="${EXISTING}" MANAGED_JSON="${MANAGED_JSON}" node -e '
     let existing = {};
     const raw = (process.env.EXISTING_JSON || "").trim();
     if (raw) {
@@ -112,12 +112,17 @@ if command -v node >/dev/null 2>&1; then
     const managed = JSON.parse(process.env.MANAGED_JSON);
     const merged = Object.assign({ lastChangelogVersion: "1.9.0" }, existing, managed);
     process.stdout.write(JSON.stringify(merged, null, 2));
-  '
-  exit 0
+  ' 2>/dev/null)" && [[ -n "${MERGED}" ]]; then
+    printf '%s' "${MERGED}"
+    exit 0
+  fi
 fi
 
-if command -v python3 >/dev/null 2>&1; then
-  EXISTING_JSON="${EXISTING}" MANAGED_JSON="${MANAGED_JSON}" python3 -c '
+# 跳过全新 macOS 上未装 Xcode CLT 时的 /usr/bin/python3 xcrun 占位桩，避免弹窗报错
+PYTHON_BIN="$(command -v python3 2>/dev/null || true)"
+if [[ -n "${PYTHON_BIN}" ]]; then
+  if [[ "${PYTHON_BIN}" != "/usr/bin/python3" || -x "/Library/Developer/CommandLineTools/usr/bin/python3" || -x "/Applications/Xcode.app/Contents/Developer/usr/bin/python3" ]]; then
+    if MERGED="$(EXISTING_JSON="${EXISTING}" MANAGED_JSON="${MANAGED_JSON}" "${PYTHON_BIN}" -c '
 import json, os, sys
 raw = (os.environ.get("EXISTING_JSON") or "").strip()
 existing = {}
@@ -129,8 +134,11 @@ if raw:
 managed = json.loads(os.environ["MANAGED_JSON"])
 merged = {"lastChangelogVersion": "1.9.0", **existing, **managed}
 sys.stdout.write(json.dumps(merged, indent=2, ensure_ascii=False))
-'
-  exit 0
+' 2>/dev/null)" && [[ -n "${MERGED}" ]]; then
+      printf '%s' "${MERGED}"
+      exit 0
+    fi
+  fi
 fi
 
 # 极端无 node / python3 环境兜底：直接输出托管配置（末尾无换行）

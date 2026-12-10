@@ -39,6 +39,12 @@
 - tmux TPM 未装时友好提示
 
 ### Fixed
+- macOS 新装 / 更新 / 兼容性全面加固：
+  - `.chezmoi.yaml.tmpl` & `dot_pi/agent/modify_settings.json`：跳过全新 macOS 未装 Xcode CLT 时的 `/usr/bin/git` 与 `/usr/bin/python3` xcrun 占位桩，消除首次 `chezmoi init --apply` 弹窗崩溃；`README.md` macOS 一键安装命令改用 `-b "$HOME/.local/bin"` 并补全二次 `chezmoi apply` 指引
+  - `dot_zshrc.tmpl`：修复 `[[ -n ~/.zcompdump(#qN.mh+24) ]]` 在 `[[ ... ]]` 内不展开通配符导致 24h `compinit` 缓存彻底失效的 Bug（改用数组通配，启动跳过全量 `compinit` 提速 ~200ms）；非登录交互式 shell 下自动零子进程补齐 Homebrew `PATH` 与 `share/zsh/site-functions` 补全目录；将 `zsh-fast-syntax-highlighting` 移至文件末尾以确保包裹 `fzf` 等所有 `zle` widget；`bash5` 别名增加可执行文件存在性检查
+  - `run_onchange_darwin_install-packages.sh.tmpl`（v3.2.0）：将 `brew shellenv` 探测前置到安装检查前避免误重装，设置 `HOMEBREW_NO_AUTO_UPDATE=1` 提速批量装包，跳过 `/Applications/Ghostty.app` 已有安装，收尾提示二次 `chezmoi apply` 激活 `delta`/`bat`/`gh`/`rbw`
+  - `.chezmoitemplates/shell-aliases`：macOS 上用 `rm()` 函数包装系统内置 `/usr/bin/trash`，完整兼容 `rm -rf`/`rm -f`/`rm -- -file`（真正永久删除请使用 `command rm`）
+  - `dot_tmux.conf.tmpl` & `tools.yaml`：`if-shell` 补齐 Apple Silicon/Intel Homebrew `PATH` 并为 `tmux-thumbs.tmux` 补充文件存在守护；macOS 停装互斥冗余的 `zsh-syntax-highlighting`（仅装 `zsh-fast-syntax-highlighting`）
 - Windows 全面适配加固（`run_onchange_windows_install-packages.ps1.tmpl` v3.3.0 / `scripts/fix_windows_style.ps1` / `Documents/PowerShell/Microsoft.PowerShell_profile.ps1` / `dot_gitconfig.tmpl` / `yazi.toml` / `tools.yaml`）：
   - 消除 PS 7+ 专属语法（`??`、`?:`）与 PS 5.1 向 `pwsh.exe -Command` 传参的嵌套双引号问题，并在渲染出的 Windows 安装脚本首字节注入 UTF-8 BOM；修复 CI 渲染目录跨 MSYS2/PowerShell 不一致导致漏检的问题（统一 `$RUNNER_TEMP/rendered` 并强制断言命中），确保 `pwsh 7` 与 `powershell.exe 5.1` 真实解析渲染产物
   - 统一安装 `nerd-fonts/Meslo-NF-Mono` 对应 `MesloLGS Nerd Font Mono`（与 macOS Ghostty 一致），补齐 `HKCU:` 字体注册表检测，兼容 `Meslo-NF` 存量字体与企业 GPO 下的 `Set-ExecutionPolicy`

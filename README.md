@@ -29,7 +29,8 @@
 | **PowerShell** | Shell + PSReadLine | `Documents/PowerShell/Microsoft.PowerShell_profile.ps1` | Windows             |
 | **Tmux**       | 终端复用器         | `.tmux.conf`                                            | macOS / Linux       |
 | **Git**        | 版本控制 + delta   | `.gitconfig`                                            | 全平台              |
-| **bat**        | 语法高亮 cat       | `.config/bat/config`                                    | macOS / Linux       |
+| **bat**        | 语法高亮 cat       | `.config/bat/config`                                    | 全平台              |
+| **yazi**       | 终端文件管理器     | `.config/yazi/{yazi,theme}.toml`                        | 全平台              |
 | **btop**       | 系统监控           | `.config/btop/btop.conf`                                | macOS / Linux       |
 
 ### 美化工具
@@ -97,16 +98,19 @@ chezmoi init --apply domoxiaojun
 ### macOS 一键安装
 
 ```bash
-# 安装 chezmoi 并应用所有配置
-sh -c "$(curl -fsLS get.chezmoi.io)" -- init --apply domoxiaojun
+# 安装 chezmoi 到 ~/.local/bin 并初始化应用所有配置
+sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" init --apply domoxiaojun
+
+# 装完 Homebrew 工具后重开终端，再执行一次以激活 delta / bat Catppuccin 主题 / gh 凭据助手 / rbw 私钥恢复
+chezmoi apply
 ```
 
 这条命令会：
 
-1. 安装 chezmoi
+1. 安装 chezmoi 到 `~/.local/bin/chezmoi`
 2. 克隆此仓库
 3. 应用所有配置文件
-4. 自动安装所有依赖工具（通过 Homebrew）
+4. 自动安装所有依赖工具（Homebrew、Ghostty、MesloLGS Nerd Font、starship、delta、bat、yazi、zoxide、rbw、age 等）
 
 ### Windows 一键安装
 

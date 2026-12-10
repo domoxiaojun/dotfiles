@@ -58,9 +58,59 @@ alias gm='git merge'
 alias gp='git push'
 alias gst='git status'
 
-# 防误删：优先进回收站/废纸篓，兜底交互确认
+# 防误删：优先进回收站/废纸篓（永久删除请使用 command rm）
 if command -v trash &> /dev/null; then
+{{ if eq .chezmoi.os "darwin" -}}
+  # macOS 内置 /usr/bin/trash 不支持 -r/-f 等常用 rm 参数，用函数兼容 rm -rf / rm -f
+  rm() {
+    local force=0 verbose=0 parse_opts=1 arg opt
+    local -a targets=()
+    for arg in "$@"; do
+      if [ "$parse_opts" -eq 1 ] && [ "$arg" = "--" ]; then
+        parse_opts=0
+        continue
+      fi
+      if [ "$parse_opts" -eq 1 ] && [ "${arg#-}" != "$arg" ] && [ "$arg" != "-" ]; then
+        case "$arg" in
+          --force) force=1 ;;
+          --recursive|--dir|--interactive) ;;
+          --verbose) verbose=1 ;;
+          --*) command trash "$@"; return $? ;;
+          -*)
+            opt="${arg#-}"
+            while [ -n "$opt" ]; do
+              case "${opt%"${opt#?}"}" in
+                f) force=1 ;;
+                v) verbose=1 ;;
+                r|R|i|I|d) ;;
+                *) command trash "$@"; return $? ;;
+              esac
+              opt="${opt#?}"
+            done
+            ;;
+        esac
+      else
+        if [ -e "$arg" ] || [ -L "$arg" ]; then
+          case "$arg" in
+            -*) targets+=("./$arg") ;;
+            *)  targets+=("$arg") ;;
+          esac
+        elif [ "$force" -eq 0 ]; then
+          echo "rm: $arg: No such file or directory" >&2
+          return 1
+        fi
+      fi
+    done
+    [ "${#targets[@]}" -eq 0 ] && return 0
+    if [ "$verbose" -eq 1 ]; then
+      command trash -v "${targets[@]}"
+    else
+      command trash "${targets[@]}"
+    fi
+  }
+{{ else -}}
   alias rm='trash'
+{{ end -}}
 else
   alias rm='rm -i'
 fi

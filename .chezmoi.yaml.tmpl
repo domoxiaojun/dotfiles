@@ -6,10 +6,21 @@
    - 要重新选择：chezmoi state delete-bucket --bucket=entryState
    ====================================================== */ -}}
 
-{{- /* 第一步：探测本机 git config */ -}}
+{{- /* 第一步：探测本机 git config（macOS 须先确认不是未装 Xcode CLT 时的 /usr/bin/git xcrun 桩） */ -}}
 {{- $gitName := "" -}}
 {{- $gitEmail := "" -}}
-{{- if lookPath "git" -}}
+{{- $gitBin := lookPath "git" -}}
+{{- $hasRealGit := false -}}
+{{- if $gitBin -}}
+{{-   if eq .chezmoi.os "darwin" -}}
+{{-     if or (ne $gitBin "/usr/bin/git") (stat "/Library/Developer/CommandLineTools/usr/bin/git") (stat "/Applications/Xcode.app/Contents/Developer/usr/bin/git") -}}
+{{-       $hasRealGit = true -}}
+{{-     end -}}
+{{-   else -}}
+{{-     $hasRealGit = true -}}
+{{-   end -}}
+{{- end -}}
+{{- if $hasRealGit -}}
 {{-   $n := output "git" "config" "--default" "" "user.name"  | trim -}}
 {{-   $e := output "git" "config" "--default" "" "user.email" | trim -}}
 {{-   if and $n (ne $n "Your Name") }}{{ $gitName = $n }}{{ end -}}

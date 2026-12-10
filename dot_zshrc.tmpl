@@ -33,42 +33,59 @@ ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
 
 
 # =========================
-# Completion paths（必须在 compinit 之前）
+# Homebrew 环境兜底 & Completion paths（必须在 compinit 之前）
 # =========================
+# PATH / fpath 永久自动去重（防止多层 shell / tmux 嵌套导致重复堆积）
+typeset -U path PATH fpath FPATH
 
 {{ if eq .chezmoi.os "darwin" -}}
-# 复用 .zprofile 中 brew shellenv 导出的 HOMEBREW_PREFIX，避免每次启动派生 brew 子进程
+# 复用 .zprofile 中 brew shellenv 导出的 HOMEBREW_PREFIX；
+# 并在非登录交互式 shell（IDE 集成终端 / tmux 子 shell 等未跑 .zprofile）下零子进程兜底补齐 PATH
 if [ -n "${HOMEBREW_PREFIX:-}" ]; then
   export BREW_PREFIX="$HOMEBREW_PREFIX"
 elif [ -x /opt/homebrew/bin/brew ]; then
   export BREW_PREFIX=/opt/homebrew
+  export HOMEBREW_PREFIX=/opt/homebrew
 elif [ -x /usr/local/bin/brew ]; then
   export BREW_PREFIX=/usr/local
+  export HOMEBREW_PREFIX=/usr/local
+fi
+
+if [ -n "${BREW_PREFIX:-}" ]; then
+  case ":${PATH}:" in
+    *":${BREW_PREFIX}/bin:"*) ;;
+    *) export PATH="${BREW_PREFIX}/bin:${BREW_PREFIX}/sbin:${PATH}" ;;
+  esac
+  # Homebrew formula 补全（_brew/_gh/_bat/_delta/_fd/_fx 等）全部放在 site-functions
+  [ -d "${BREW_PREFIX}/share/zsh/site-functions" ] && fpath=("${BREW_PREFIX}/share/zsh/site-functions" $fpath)
+  [ -d "${BREW_PREFIX}/share/zsh-completions" ] && fpath=("${BREW_PREFIX}/share/zsh-completions" $fpath)
 fi
 
 # Docker CLI completion (macOS)
-fpath=($HOME/.docker/completions $fpath)
-
-# Homebrew zsh-completions
-if [ -n "$BREW_PREFIX" ]; then
-  fpath=(${BREW_PREFIX}/share/zsh-completions $fpath)
-fi
+[ -d "$HOME/.docker/completions" ] && fpath=("$HOME/.docker/completions" $fpath)
 {{ end -}}
 
 
 # =========================
-# Completion init（每天首次完整检查，其余用快速模式）
+# Completion init（首次与每 24 小时全量检查，其余走 compinit -C 快路径）
+# 注：zsh 的 [[ ... ]] 内不展开通配符，必须通过数组通配判断 mtime
 # =========================
 autoload -Uz compinit
-# 缓存文件 24 小时内有效，跳过 compaudit 检查（启动加速 ~50%）
-if [[ -n ${ZDOTDIR:-$HOME}/.zcompdump(#qN.mh+24) ]]; then
+_zcompdump="${ZDOTDIR:-$HOME}/.zcompdump"
+if [[ ! -f "$_zcompdump" ]]; then
   compinit
-  # 全量检查后刷新 mtime：dump 内容未变时 compinit 不会重写文件，
-  # 不 touch 的话超过 24h 后每次启动都会走慢路径
-  touch "${ZDOTDIR:-$HOME}/.zcompdump"
+  touch "$_zcompdump"
 else
-  compinit -C
+  _stale_zcompdump=(${_zcompdump}(Nmh+24))
+  if (( ${#_stale_zcompdump} )); then
+    compinit
+    touch "$_zcompdump"
+  else
+    compinit -C
+  fi
+  unset _stale_zcompdump
 fi
+unset _zcompdump
 
 
 # =========================
@@ -101,26 +118,15 @@ alias d='dirs -v'           # 查看目录栈，配合 cd -<数字> 快速跳回
 
 
 # =========================
-# zsh plugins
+# zsh-autosuggestions（语法高亮插件按官方要求放在文件末尾加载）
 # =========================
 {{ if eq .chezmoi.os "darwin" -}}
-# macOS: Homebrew 路径（支持 Intel 和 Apple Silicon），复用顶部缓存的 BREW_PREFIX
-if [ -n "$BREW_PREFIX" ]; then
-  [ -f ${BREW_PREFIX}/share/zsh-autosuggestions/zsh-autosuggestions.zsh ] && \
-    { source ${BREW_PREFIX}/share/zsh-autosuggestions/zsh-autosuggestions.zsh 2>/dev/null || true; }
-  # fast-syntax-highlighting 和 syntax-highlighting 互斥，优先 fast 版本
-  if [ -f ${BREW_PREFIX}/opt/zsh-fast-syntax-highlighting/share/zsh-fast-syntax-highlighting/fast-syntax-highlighting.plugin.zsh ]; then
-    source ${BREW_PREFIX}/opt/zsh-fast-syntax-highlighting/share/zsh-fast-syntax-highlighting/fast-syntax-highlighting.plugin.zsh 2>/dev/null || true
-  elif [ -f ${BREW_PREFIX}/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]; then
-    source ${BREW_PREFIX}/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh 2>/dev/null || true
-  fi
+if [ -n "${BREW_PREFIX:-}" ] && [ -f "${BREW_PREFIX}/share/zsh-autosuggestions/zsh-autosuggestions.zsh" ]; then
+  source "${BREW_PREFIX}/share/zsh-autosuggestions/zsh-autosuggestions.zsh" 2>/dev/null || true
 fi
 {{ else -}}
-# Linux: 常见安装路径
 [ -f /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ] && \
   { source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh 2>/dev/null || true; }
-[ -f /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ] && \
-  { source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh 2>/dev/null || true; }
 {{ end -}}
 
 
@@ -140,11 +146,11 @@ fi
 # macOS 专属
 # =========================
 {{ if eq .chezmoi.os "darwin" -}}
-[ -n "$BREW_PREFIX" ] && alias bash5="${BREW_PREFIX}/bin/bash"
+[ -n "${BREW_PREFIX:-}" ] && [ -x "${BREW_PREFIX}/bin/bash" ] && alias bash5="${BREW_PREFIX}/bin/bash"
 
 # Python / pipx
-if [ -n "$BREW_PREFIX" ]; then
-  export PIPX_DEFAULT_PYTHON=${BREW_PREFIX}/bin/python3
+if [ -n "${BREW_PREFIX:-}" ] && [ -x "${BREW_PREFIX}/bin/python3" ]; then
+  export PIPX_DEFAULT_PYTHON="${BREW_PREFIX}/bin/python3"
 fi
 
 # =========================
@@ -162,12 +168,28 @@ fi
 unset _bw_sock_appstore _bw_sock_dmg
 {{ end }}
 
+
 # =========================
 # 本机专属配置（不纳入 chezmoi）
 # 各类安装器（openclaw / grok / otty 等）会往 ~/.zshrc 追加内容，
 # 那些内容会被 chezmoi apply 覆盖；放到下面这个文件里则不受影响。
 # =========================
-# PATH 自动去重（防止多层 shell / tmux 嵌套导致 PATH 重复堆积）
-typeset -U path PATH
-
 [ -f "$HOME/.zshrc.local" ] && { source "$HOME/.zshrc.local" 2>/dev/null || true; }
+
+
+# =========================
+# 语法高亮插件（必须放在 .zshrc 末尾，确保包裹 fzf / zoxide / .zshrc.local 注册的所有 zle widget）
+# =========================
+{{ if eq .chezmoi.os "darwin" -}}
+if [ -n "${BREW_PREFIX:-}" ]; then
+  # fast-syntax-highlighting 和 syntax-highlighting 互斥，优先 fast 版本
+  if [ -f "${BREW_PREFIX}/opt/zsh-fast-syntax-highlighting/share/zsh-fast-syntax-highlighting/fast-syntax-highlighting.plugin.zsh" ]; then
+    source "${BREW_PREFIX}/opt/zsh-fast-syntax-highlighting/share/zsh-fast-syntax-highlighting/fast-syntax-highlighting.plugin.zsh" 2>/dev/null || true
+  elif [ -f "${BREW_PREFIX}/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ]; then
+    source "${BREW_PREFIX}/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" 2>/dev/null || true
+  fi
+fi
+{{ else -}}
+[ -f /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ] && \
+  { source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh 2>/dev/null || true; }
+{{ end -}}
