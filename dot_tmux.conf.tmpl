@@ -48,6 +48,11 @@ bind r source-file ~/.tmux.conf\; display "配置已重载!"
 # 某些插件和程序需要此功能 (如 Vim 的 FocusGained/FocusLost 事件)
 set-option -g focus-events on
 
+# 开启扩展按键支持（转发 Shift+Enter / Ctrl+Enter / Alt+Enter 等修饰键，适配 Pi / Claude Code）
+set -s extended-keys on
+set -s extended-keys-format csi-u
+set -as terminal-features ',xterm*:extkeys'
+
 # ──────────────────────────────────────────────────────────────
 #  面板 (Pane)
 # ──────────────────────────────────────────────────────────────

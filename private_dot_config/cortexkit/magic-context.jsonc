@@ -1,0 +1,47 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cortexkit/magic-context/master/assets/magic-context.schema.json",
+  "enabled": true,
+  "allow_home_project": true,
+  "execute_threshold_percentage": {
+    "default": 32
+  },
+  "execute_threshold_tokens": {
+    "gpt-6": 272000,
+    "gpt-6.1": 272000,
+    "gpt-6.2": 272000,
+    "gpt-5.6": 272000,
+    "grok": 160000,
+    "claude": 272000,
+    "gemini": 272000,
+    "glm": 272000,
+    "deepseek": 272000
+  },
+  "historian": {
+    "pi": {
+      "model": "kekulv/deepseek-v4.1-flash",
+      "fallback_models": ["kekulv/gpt-6-luna"]
+    }
+  },
+  "dreamer": {
+    "pi": {
+      "model": "kekulv/deepseek-v4.1-flash",
+      "fallback_models": ["kekulv/gpt-6-luna"]
+    }
+  },
+  "embedding": {
+    "provider": "local"
+  },
+  "cache_ttl": {
+    "default": "5m",
+    "gpt": "30m",
+    "deepseek": "45m",
+    "grok": "10m"
+  },
+  "todowrite": {
+    "enabled": true,
+    "overlay": true
+  },
+  "pi": {
+    "subagent_extensions": []
+  }
+}

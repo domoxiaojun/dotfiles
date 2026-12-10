@@ -1,0 +1,8 @@
+{
+  "workflow": "auto-summary",
+  "summaryModel": "kekulv/deepseek-v4.1-flash",
+  "queryRewriteModel": "kekulv/deepseek-v4.1-flash",
+  "ssrf": {
+    "allowRanges": ["198.18.0.0/15"]
+  }
+}

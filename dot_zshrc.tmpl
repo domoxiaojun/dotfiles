@@ -167,4 +167,24 @@ unset _bw_sock_appstore _bw_sock_dmg
 # 各类安装器（openclaw / grok / otty 等）会往 ~/.zshrc 追加内容，
 # 那些内容会被 chezmoi apply 覆盖；放到下面这个文件里则不受影响。
 # =========================
+# =========================
+# 快捷别名（Git + 防误删 rm -> trash）
+# =========================
+alias g='git'
+alias ga='git add'
+alias gcm='git commit -m'
+alias gl='git pull'
+alias gm='git merge'
+alias gp='git push'
+alias gst='git status'
+
+if command -v trash >/dev/null 2>&1; then
+  alias rm='trash'
+else
+  alias rm='rm -i'
+fi
+
+# PATH 自动去重（防止多层 shell / tmux 嵌套导致 PATH 重复堆积）
+typeset -U path PATH
+
 [ -f "$HOME/.zshrc.local" ] && { source "$HOME/.zshrc.local" 2>/dev/null || true; }
