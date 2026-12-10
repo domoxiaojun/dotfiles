@@ -130,3 +130,31 @@ toolList:
     dnf: gh
     scoop: gh
     special: "Ubuntu 通过 cli/cli 官方 apt 源安装（universe 版本旧且 22.04 没有）；GitHub CLI"
+  - name: age
+    cmd: age
+    brew: age
+    apt: age
+    dnf: age
+    scoop: age
+    special: "chezmoi 加密文件解密工具"
+  - name: rbw
+    cmd: rbw
+    brew: rbw
+    apt: ""
+    dnf: ""
+    scoop: ""
+    special: "Bitwarden Rust CLI（新机自动拉取 chezmoi-age-key）"
+  - name: zsh-fast-syntax-highlighting
+    cmd: ""
+    brew: zsh-fast-syntax-highlighting
+    apt: ""
+    dnf: ""
+    scoop: ""
+    special: "shell 插件（优先替代 zsh-syntax-highlighting）"
+  - name: trash
+    cmd: trash
+    brew: trash
+    apt: ""
+    dnf: ""
+    scoop: ""
+    special: "macOS 防误删工具（rm -> trash）"
