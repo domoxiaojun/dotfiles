@@ -5,6 +5,12 @@
 ## [Unreleased]
 
 ### Added
+- `age` 加密集成 + Bitwarden (`rbw`) 自动拉取钩子（`scripts/ensure-age-key.sh`，挂载为 `hooks.read-source-state.pre`）：老机器零开销秒退，新机器交互引导自托管/官方 Bitwarden 登录并自动恢复 `~/.config/chezmoi/key.txt`；配合 `.chezmoiignore` 在缺少私钥时自动跳过加密文件，彻底避免首轮 `init --apply` 与 CI 死锁
+- Pi & CortexKit 完整配置纳管：`dot_pi/agent/`（含 `age` 加密的 `encrypted_models.json.age`、扩展配置、本地 `.ts` 扩展及自动补丁脚本）、`private_dot_config/cortexkit/`（`aft.jsonc`、`magic-context.jsonc`）以及 `run_onchange_after_90-install-pi-packages.sh.tmpl` 自动装包脚本
+- 全局 `.gitignore_global` 并在 `dot_gitconfig.tmpl` 配置 `core.excludesfile`
+- Tmux 扩展按键转发（`extended-keys` / `csi-u`，适配 Pi / Claude Code 等 TUI 工具的 `Shift+Enter` / `Alt+Enter`）
+- `.chezmoitemplates/shell-aliases` 新增 Git 极简别名（`g`/`ga`/`gcm`/`gl`/`gm`/`gp`/`gst`）与防误删 `rm='trash'`（zsh/bash 共享）；`dot_zshrc.tmpl` 新增 `typeset -U path PATH` 去重
+- `.chezmoidata/tools.yaml` 新增 `age`、`rbw`、`zsh-fast-syntax-highlighting`
 - `chezmoi-check` 工具（部署到 `~/.local/bin/`）：检测被本地手改、`chezmoi apply` 会静默覆盖的文件，识别安装器自动追加的块，并支持一键搬进 `~/.zshrc.local`；同时检查 `.zshrc.local` 中失效的 `source` 路径。无 TTY 时降级为只报告，退出码 0/1 便于脚本判断
 - `~/.zshrc.local` 钩子：`.zshrc` 末尾加载该文件，不纳入 chezmoi 管理，供安装器追加的内容长期存放
 - Bitwarden SSH agent 配置收进 `dot_zshrc.tmpl` 的 macOS 段（此前只在本机 `~/.zshrc` 里，apply 会覆盖导致 `SSH_AUTH_SOCK` 丢失）

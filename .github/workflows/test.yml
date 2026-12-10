@@ -70,7 +70,7 @@ jobs:
         shell: bash
         run: |
           # bash 语法检查
-          for f in /tmp/rendered/*.sh; do
+          for f in /tmp/rendered/*.sh scripts/*.sh; do
             [ -f "$f" ] && bash -n "$f" && echo "[OK] bash -n $f"
           done
           # zsh 语法检查（仅 macOS/Ubuntu 默认有 zsh，Linux 上需先装）
@@ -145,8 +145,8 @@ jobs:
             echo "shellcheck: $f"
             shellcheck -e SC1090,SC1091,SC2155,SC2034 -S warning "$f" || status=1
           done
-          # 仓库内的纯 shell 脚本（不经模板渲染，如部署到 ~/.local/bin 的工具）
-          for f in dot_local/bin/*; do
+          # 仓库内的纯 shell 脚本（不经模板渲染，如部署到 ~/.local/bin 的工具与 hooks 脚本）
+          for f in dot_local/bin/* scripts/*.sh; do
             [ -f "$f" ] || continue
             echo "shellcheck: $f"
             shellcheck -e SC1090,SC1091,SC2155,SC2034 -S warning "$f" || status=1

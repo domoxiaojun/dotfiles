@@ -1,0 +1,66 @@
+{{- if ne .chezmoi.os "windows" -}}
+#!/usr/bin/env bash
+# ============================================================
+# 自动同步 Pi npm 扩展包与补丁钩子
+# 当 settings.json 或补丁脚本变更时自动触发重跑
+# settings_hash: {{ include "dot_pi/agent/settings.json" | sha256sum }}
+# patch_all_hash: {{ include "dot_pi/agent/scripts/patch-all.mjs" | sha256sum }}
+# hooks_hash: {{ include "dot_pi/agent/scripts/ensure-patch-hooks.mjs" | sha256sum }}
+# prune_hash: {{ include "dot_pi/agent/scripts/prune-pi-packages.mjs" | sha256sum }}
+# ============================================================
+
+set -euo pipefail
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:${HOME}/.local/bin:${HOME}/bin:${PATH}"
+
+if ! command -v pi >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
+  echo "[chezmoi] 跳过 Pi 扩展同步：未检测到 pi 或 node"
+  exit 0
+fi
+
+PI_AGENT_DIR="${HOME}/.pi/agent"
+SETTINGS_FILE="${PI_AGENT_DIR}/settings.json"
+SCRIPTS_DIR="${PI_AGENT_DIR}/scripts"
+
+if [[ ! -f "${SETTINGS_FILE}" ]]; then
+  exit 0
+fi
+
+echo "🚀 同步 Pi 扩展包..."
+
+# 1. 清理不在 settings.json 中的残留包
+if [[ -f "${SCRIPTS_DIR}/prune-pi-packages.mjs" ]]; then
+  node "${SCRIPTS_DIR}/prune-pi-packages.mjs" || true
+fi
+
+# 2. 逐个检查并安装缺失的 npm 扩展包
+while IFS= read -r pkg; do
+  [[ -z "${pkg}" ]] && continue
+  pkg_name="${pkg#npm:}"
+  if [[ -d "${PI_AGENT_DIR}/npm/node_modules/${pkg_name}" ]]; then
+    echo "   ✅ ${pkg} 已安装"
+  else
+    echo "   📦 安装 ${pkg} ..."
+    pi install --no-approve "${pkg}" || echo "   ⚠️  ${pkg} 安装失败，跳过"
+  fi
+done < <(node -e '
+const fs = require("fs");
+const s = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+for (const entry of s.packages || []) {
+  const src = typeof entry === "string" ? entry : entry && entry.source;
+  if (typeof src === "string" && src.startsWith("npm:")) {
+    console.log(src);
+  }
+}
+' "${SETTINGS_FILE}")
+
+# 3. 挂载 npm postinstall 补丁钩子并应用补丁
+if [[ -f "${SCRIPTS_DIR}/ensure-patch-hooks.mjs" ]]; then
+  node "${SCRIPTS_DIR}/ensure-patch-hooks.mjs" || true
+fi
+if [[ -f "${SCRIPTS_DIR}/patch-all.mjs" ]]; then
+  node "${SCRIPTS_DIR}/patch-all.mjs" || true
+fi
+
+echo "✅ Pi 扩展包同步完成"
+{{- end }}

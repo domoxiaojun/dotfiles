@@ -1,5 +1,8 @@
 {
   "advisor": "google-ai-ultra/gemini-4-carbon",
   "advisorEffort": "high",
-  "advisorFallbackModel": "kekulv/gpt-6.2-astra"
+  "advisorFallbackModel": "kekulv/gpt-6.2-astra",
+  "showUsageFooter": true,
+  "advisorToolsEnabled": true,
+  "alwaysOn": false
 }

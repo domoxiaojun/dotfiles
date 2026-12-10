@@ -61,3 +61,8 @@ Documents/
 
 # 辅助脚本目录（不同步到 home）
 scripts/
+
+# 未就绪 age 私钥时跳过加密目标文件，防止首轮 init --apply 装包前死锁及 CI/Windows 报错
+{{ if not (stat (joinPath .chezmoi.homeDir ".config/chezmoi/key.txt")) }}
+.pi/agent/models.json
+{{ end }}

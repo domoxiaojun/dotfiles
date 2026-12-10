@@ -151,10 +151,3 @@ toolList:
     dnf: ""
     scoop: ""
     special: "shell 插件（优先替代 zsh-syntax-highlighting）"
-  - name: trash
-    cmd: trash
-    brew: trash
-    apt: ""
-    dnf: ""
-    scoop: ""
-    special: "macOS 防误删工具（rm -> trash）"

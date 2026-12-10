@@ -48,3 +48,19 @@ fi
 if command -v btop &> /dev/null; then
   alias top='btop'
 fi
+
+# Git 快捷别名
+alias g='git'
+alias ga='git add'
+alias gcm='git commit -m'
+alias gl='git pull'
+alias gm='git merge'
+alias gp='git push'
+alias gst='git status'
+
+# 防误删：优先进回收站/废纸篓，兜底交互确认
+if command -v trash &> /dev/null; then
+  alias rm='trash'
+else
+  alias rm='rm -i'
+fi
