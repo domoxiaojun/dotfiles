@@ -38,6 +38,10 @@
 - CI 加 shellcheck / yamllint / 语法检查 / 配置加载验证
 - tmux TPM 未装时友好提示
 
+### Fixed
+- `run_onchange_darwin_install-packages.sh.tmpl`（v3.1.0）：全新 Mac 装完 Homebrew 后立即 `eval brew shellenv` 避免找不到 `brew`；将 `tools.yaml` 中 `ghostty.brew` 留空，统一由下方 `install_cask ghostty` 安装，消除重复以 formula 尝试安装的问题
+- `dot_gitconfig.tmpl`：通过 `lookPath "gh"` 条件生成 GitHub / Gist 的 `gh auth git-credential` 配置，消除本机 `chezmoi-check` 对 `.gitconfig` 的常态漂移告警
+
 ### Changed
 - Linux 安装脚本改为遍历 `.chezmoidata/tools.yaml`（`apt`/`dnf`/`apt_cmd` 字段首次真正生效，与 darwin/windows 一致）；yaml 变更即触发脚本重跑；`install_pkg` 增加 alt_command 参数与 `-` 空值哨兵
 - `install_deb_from_release` 版本号改经 `releases/latest` 的 302 重定向获取，避开 GitHub API 匿名限流（60 次/小时）

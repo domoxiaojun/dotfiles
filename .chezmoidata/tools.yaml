@@ -104,11 +104,11 @@ toolList:
     special: "Windows 仅通过 WSL 使用"
   - name: ghostty
     cmd: ghostty
-    brew: ghostty
+    brew: ""
     apt: ""
     dnf: ghostty
     scoop: ""
-    special: "macOS cask；Ubuntu 用 mkasberg/ghostty-ubuntu 脚本；Fedora 用 COPR scottames/ghostty"
+    special: "macOS 由 darwin 脚本 install_cask 单独安装（非 formula）；Ubuntu 用 mkasberg/ghostty-ubuntu 脚本；Fedora 用 COPR scottames/ghostty"
   - name: zsh-syntax-highlighting
     cmd: ""
     brew: zsh-syntax-highlighting

@@ -105,3 +105,12 @@
 	amend = commit --amend --no-edit
 	# 把当前全部改动（含未跟踪文件）快速打成一个 WIP 提交
 	wip = !git add -A && git commit -m "WIP"
+{{- $gh := lookPath "gh" }}
+{{- if $gh }}
+[credential "https://github.com"]
+	helper = 
+	helper = !{{ $gh | replace "\\" "/" }} auth git-credential
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !{{ $gh | replace "\\" "/" }} auth git-credential
+{{- end }}

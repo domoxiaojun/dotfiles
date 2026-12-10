@@ -198,6 +198,17 @@ exit
 chezmoi update
 ```
 
+> **从旧版首次升级（含新增的 `age` 加密与 `rbw` 钩子）**：因为 `chezmoi.yaml` 只在 `init` 时生成，老机器首次拉取请运行一次 `chezmoi update --init` 以刷新本地配置模板。
+
+### 加密配置（`age` + Bitwarden `rbw`）与 Pi / CortexKit
+
+- 敏感配置（如 `~/.pi/agent/models.json`）采用 `chezmoi` 内置 **`age`** 加密后以 `encrypted_*.age` 存库，私钥保存在本地 `~/.config/chezmoi/key.txt`（不入库）。
+- 仓库配置了 `hooks.read-source-state.pre`（`scripts/ensure-age-key.sh`）：
+  - **老机器**：已有 `key.txt` 时直接秒退，零开销、无需解锁 Bitwarden；
+  - **新机器**：执行 `init` / `apply` / `update` 时若缺少 `key.txt`，自动引导配置并登录 `rbw`（支持官方与自托管 Vaultwarden/Bitwarden），从名为 `chezmoi-age-key` 的安全笔记自动恢复私钥；
+  - **无私钥/Windows/CI 兜底**：`.chezmoiignore` 在缺少 `key.txt` 时自动跳过加密目标文件，保证首轮装包与普通配置零报错完成。
+- 非 Windows 机器在检测到已安装 `pi` 与 `node` 时，`run_onchange_after_90-install-pi-packages.sh` 会自动按 `~/.pi/agent/settings.json` 同步扩展包并挂载自动补丁钩子。
+
 ### 添加新配置文件
 
 ```bash

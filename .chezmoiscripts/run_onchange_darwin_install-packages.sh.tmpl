@@ -2,7 +2,8 @@
 #!/bin/bash
 # 此脚本在 chezmoi apply 时自动运行
 # 用于安装必要的工具和依赖
-# version: 3.0.0  - 工具清单数据化 + zoxide + SHA 校验提示
+# version: 3.1.0  - 装完 Homebrew 后立即加载 brew shellenv；ghostty 仅走 cask 避免重复 formula 安装
+#          3.0.0  - 工具清单数据化 + zoxide + SHA 校验提示
 
 set -e
 
@@ -19,6 +20,15 @@ if ! command -v brew &> /dev/null; then
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 else
     echo "✅ Homebrew 已安装"
+fi
+
+# 兼容全新 Mac 首次装完 Homebrew 后尚未把 brew 写入 PATH 的场景
+if ! command -v brew &> /dev/null; then
+    if [ -x /opt/homebrew/bin/brew ]; then
+        eval "$(/opt/homebrew/bin/brew shellenv)"
+    elif [ -x /usr/local/bin/brew ]; then
+        eval "$(/usr/local/bin/brew shellenv)"
+    fi
 fi
 
 # 检查并安装 Git
