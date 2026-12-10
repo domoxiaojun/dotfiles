@@ -58,11 +58,12 @@ alias gm='git merge'
 alias gp='git push'
 alias gst='git status'
 
-# 防误删：优先进回收站/废纸篓（永久删除请使用 command rm）
+# 防误删：优先进回收站/废纸篓（永久删除请用 \rm 或 command rm）
 if command -v trash &> /dev/null; then
 {{ if eq .chezmoi.os "darwin" -}}
-  # macOS 内置 /usr/bin/trash 不支持 -r/-f 等常用 rm 参数，用函数兼容 rm -rf / rm -f
-  rm() {
+  # macOS 内置 /usr/bin/trash 不支持 -r/-f 等常用 rm 参数；
+  # 通过独立函数 + alias 包装，既兼容 rm -rf / rm -f，又保留 \rm 逃生且不劫持 autoload -Uz / 插件内部函数
+  _macos_trash_rm() {
     local force=0 verbose=0 parse_opts=1 arg opt
     local -a targets=()
     for arg in "$@"; do
@@ -108,6 +109,7 @@ if command -v trash &> /dev/null; then
       command trash "${targets[@]}"
     fi
   }
+  alias rm='_macos_trash_rm'
 {{ else -}}
   alias rm='trash'
 {{ end -}}

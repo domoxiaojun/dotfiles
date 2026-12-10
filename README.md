@@ -98,8 +98,8 @@ chezmoi init --apply domoxiaojun
 ### macOS 一键安装
 
 ```bash
-# 安装 chezmoi 到 ~/.local/bin 并初始化应用所有配置
-sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" init --apply domoxiaojun
+# 安装 chezmoi 到 ~/.local/bin 并初始化应用所有配置（--use-builtin-git=true 避免未装 Xcode CLT 的全新 Mac 触发 /usr/bin/git 弹窗）
+sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" init --use-builtin-git=true --apply domoxiaojun
 
 # 装完 Homebrew 工具后重开终端，再执行一次以激活 delta / bat Catppuccin 主题 / gh 凭据助手 / rbw 私钥恢复
 chezmoi apply

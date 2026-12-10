@@ -73,15 +73,15 @@ fi
 autoload -Uz compinit
 _zcompdump="${ZDOTDIR:-$HOME}/.zcompdump"
 if [[ ! -f "$_zcompdump" ]]; then
-  compinit
+  compinit -d "$_zcompdump"
   touch "$_zcompdump"
 else
-  _stale_zcompdump=(${_zcompdump}(Nmh+24))
+  _stale_zcompdump=("${_zcompdump}"(Nmh+24))
   if (( ${#_stale_zcompdump} )); then
-    compinit
+    compinit -d "$_zcompdump"
     touch "$_zcompdump"
   else
-    compinit -C
+    compinit -C -d "$_zcompdump"
   fi
   unset _stale_zcompdump
 fi
