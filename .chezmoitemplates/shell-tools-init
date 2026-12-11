@@ -23,14 +23,27 @@ fi
 # =========================
 __dotfiles_init_cache() {
     local tool="$1" cache="$2"
-    local bin
+    local bin __fzf_dir
     bin=$(command -v "$tool" 2>/dev/null) || return 0
     if [ ! -f "$cache" ] || [ "$bin" -nt "$cache" ]; then
         mkdir -p "$(dirname "$cache")"
         case "$tool" in
             starship)  "$bin" init "$__DOTFILES_SHELL" > "$cache" 2>/dev/null || true ;;
             zoxide)    "$bin" init "$__DOTFILES_SHELL" > "$cache" 2>/dev/null || true ;;
-            fzf)       "$bin" "--$__DOTFILES_SHELL" > "$cache" 2>/dev/null || true ;;
+            fzf)
+                if ! "$bin" "--$__DOTFILES_SHELL" > "$cache" 2>/dev/null || [ ! -s "$cache" ]; then
+                    # 兼容 fzf < 0.48（如 Ubuntu 22.04=0.29 / 24.04=0.44 尚不支持 --bash/--zsh）
+                    : > "$cache"
+                    for __fzf_dir in /usr/share/doc/fzf/examples /usr/share/fzf/shell; do
+                        if [ -f "${__fzf_dir}/key-bindings.${__DOTFILES_SHELL}" ]; then
+                            [ -f "${__fzf_dir}/completion.${__DOTFILES_SHELL}" ] && \
+                                cat "${__fzf_dir}/completion.${__DOTFILES_SHELL}" >> "$cache"
+                            cat "${__fzf_dir}/key-bindings.${__DOTFILES_SHELL}" >> "$cache"
+                            break
+                        fi
+                    done
+                fi
+                ;;
         esac
     fi
     # 容错：缓存空或损坏时不中断 shell 启动

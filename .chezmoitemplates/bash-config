@@ -50,3 +50,9 @@ shopt -s cdspell 2>/dev/null || true       # cd 目录名轻微拼写错误自�
 # 终端美化工具别名（共享配置）
 # =========================
 {{ template "shell-aliases" . }}
+
+
+# =========================
+# 本机专属配置（不纳入 chezmoi，与 macOS .zshrc.local / Windows .profile.local.ps1 对齐）
+# =========================
+[ -f "$HOME/.bashrc.local" ] && { . "$HOME/.bashrc.local" 2>/dev/null || true; }

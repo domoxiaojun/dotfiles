@@ -47,7 +47,7 @@ renamed = "» "
 deleted = "✘ "
 
 [git_branch]
-symbol = " "
+symbol = " "
 style = "bold purple"
 format = "[$symbol$branch]($style) "
 
@@ -59,42 +59,42 @@ format = "[$hostname]($style) "
 show_always = false # 仅在非默认用户或 SSH 时显示
 
 # ============================================================
-# 编程语言检测
+# 编程语言检测（官方 Starship Nerd Font v3 图标）
 # ============================================================
 
 [python]
 format = "[$symbol($version)]($style) "
-symbol = " "
+symbol = " "
 style = "yellow"
 
 [lua]
 format = "[$symbol($version)]($style) "
-symbol = " "
+symbol = " "
 style = "blue"
 
 [nodejs]
 format = "[$symbol($version)]($style) "
-symbol = " "
+symbol = " "
 style = "green"
 
 [rust]
 format = "[$symbol($version)]($style) "
-symbol = " "
+symbol = "󱘗 "
 style = "bold red"
 
 [golang]
 format = "[$symbol($version)]($style) "
-symbol = " "
+symbol = " "
 style = "bold cyan"
 
 [java]
 format = "[$symbol($version)]($style) "
-symbol = " "
+symbol = " "
 style = "bold red"
 
 [docker_context]
 format = "[$symbol$context]($style) "
-symbol = " "
+symbol = " "
 style = "bold blue"
 only_with_files = true
 
@@ -108,4 +108,3 @@ style = "bold 208"
 min_time = 2000
 format = "[󰔟 $duration]($style) "
 style = "yellow"
-

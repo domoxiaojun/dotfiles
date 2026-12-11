@@ -39,6 +39,14 @@
 - tmux TPM 未装时友好提示
 
 ### Fixed
+- 全仓跨平台审计修复（Linux / Starship / Pi 补丁 / CI / 文档）：
+  - `.chezmoiscripts/run_onchange_linux_install-packages.sh.tmpl`（v3.2.0）：修复 `fx` 下载 URL 404 死链改为裸二进制 `fx_linux_${ARCH_SUFFIX}`；无桌面服务器/容器跳过 Ghostty COPR、Ghostty 与 Nerd Font 安装；Ubuntu `apt` 补齐 `gnupg` 并为 `gh`/`glow` 源配置增加容错避免 `set -e` 中断；`zsh` 插件改为按文件路径判重；收尾补充二次 `chezmoi apply` 提示
+  - `.chezmoitemplates/shell-tools-init`：`fzf` 初始化缓存兼容 Ubuntu 22.04/24.04 等旧版 `fzf < 0.48`（`--bash`/`--zsh` 失败时自动回退发行版自带 `completion` + `key-bindings` 脚本）
+  - `.chezmoitemplates/bash-config`：末尾新增 `~/.bashrc.local` 本机专属配置钩子，实现 macOS / Linux / Windows 三端对称
+  - `private_dot_config/starship.toml`（由 `starship.toml.tmpl` 转为静态文件）：恢复 `git_branch`/`python`/`lua`/`nodejs`/`rust`/`golang`/`java`/`docker_context` 8 处丢失为空格的官方 Nerd Font v3 图标
+  - `dot_pi/agent/scripts/patch-pi-magic-context.mjs` & `run_onchange_after_90-install-pi-packages.sh.tmpl`：识别 `@cortexkit/pi-magic-context >= 0.49.127` 上游原生 `piFitMessageBytesPricingImages()` 并干净跳过，消除 `chezmoi apply` / `pi update` 红字报错；将 5 个 `patch-*.mjs` 哈希全部纳入 `run_onchange` 触发源
+  - `.github/workflows/test.yml`：渲染产物保留目录层级防止 `bat/config.tmpl` 与 `ghostty/config.tmpl` 撞名互覆；补齐 `macos-latest` 专属脚本 `shellcheck` 与 `dot_bash_aliases` 检查；新增 `.mjs` / JSON / JSONC / TOML 静态语法校验
+  - `README.md` & `CLAUDE.md`：Ubuntu 一键安装补齐 `-b "$HOME/.local/bin"` 与二次 `chezmoi apply` 指引，修正 `chezmoi add` 示例与 Tmux 分屏方向描述
 - macOS 新装 / 更新 / 兼容性全面加固：
   - `.chezmoi.yaml.tmpl` & `dot_pi/agent/modify_settings.json`：跳过全新 macOS 未装 Xcode CLT 时的 `/usr/bin/git` 与 `/usr/bin/python3` xcrun 占位桩，消除首次 `chezmoi init --apply` 弹窗崩溃；`README.md` macOS 一键安装命令改用 `-b "$HOME/.local/bin"` 并补全二次 `chezmoi apply` 指引
   - `dot_zshrc.tmpl`：修复 `[[ -n ~/.zcompdump(#qN.mh+24) ]]` 在 `[[ ... ]]` 内不展开通配符导致 24h `compinit` 缓存彻底失效的 Bug（改用数组通配，启动跳过全量 `compinit` 提速 ~200ms）；非登录交互式 shell 下自动零子进程补齐 Homebrew `PATH` 与 `share/zsh/site-functions` 补全目录；将 `zsh-fast-syntax-highlighting` 移至文件末尾以确保包裹 `fzf` 等所有 `zle` widget；`bash5` 别名增加可执行文件存在性检查

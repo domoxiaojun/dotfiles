@@ -3,7 +3,10 @@
 # 此脚本在 Linux 上 chezmoi apply 时自动运行
 # 用于安装必要的工具和依赖
 # 支持: Fedora (dnf), Ubuntu/Debian (apt)
-# version: 3.1.0  - 常规工具改为遍历 tools.yaml 生成（与 darwin/windows 一致），
+# version: 3.2.0  - 修复 fx 404 死链改为裸二进制下载；无桌面环境跳过 Ghostty/COPR/Nerd Font；
+#                   apt 前置补齐 gnupg 并为 gh/glow 源配置加容错避免 set -e 中断；
+#                   zsh 插件改为按文件路径判重；收尾提示二次 chezmoi apply
+#          3.1.0  - 常规工具改为遍历 tools.yaml 生成（与 darwin/windows 一致），
 #                   deb release 版本号改经 302 重定向获取（免 GitHub API 限流）
 
 set -e
@@ -104,13 +107,13 @@ install_deb_from_release() {
 }
 
 # ============================================================
-# Fedora COPR
+# Fedora COPR（仅桌面环境启用 Ghostty 仓库）
 # ============================================================
-if [ "$PKG_MANAGER" = "dnf" ]; then
+if [ "$PKG_MANAGER" = "dnf" ] && [ "$HAS_DESKTOP" = true ]; then
     if ! dnf copr list 2>/dev/null | grep -q "scottames/ghostty"; then
         echo ""
         echo "📦 启用 Ghostty COPR..."
-        sudo dnf copr enable -y scottames/ghostty
+        sudo dnf copr enable -y scottames/ghostty || echo "   ⚠️  启用 Ghostty COPR 失败，跳过"
     fi
 fi
 
@@ -136,7 +139,7 @@ install_pkg git git git
 echo ""
 echo "📦 安装脚本依赖..."
 case "$PKG_MANAGER" in
-    apt) sudo apt install -y curl unzip fontconfig 2>/dev/null || true ;;
+    apt) sudo apt install -y curl unzip fontconfig gnupg 2>/dev/null || true ;;
     dnf) sudo dnf install -y curl unzip fontconfig 2>/dev/null || true ;;
 esac
 
@@ -150,6 +153,10 @@ echo ""
 echo "📦 安装工具清单 (tools.yaml)..."
 while read -r cmd apt_pkg dnf_pkg alt_cmd; do
     [ -z "$cmd" ] && continue
+    if [ "$cmd" = "ghostty" ] && [ "$HAS_DESKTOP" != true ]; then
+        echo "   ⏭️  跳过 ghostty（无桌面环境）"
+        continue
+    fi
     install_pkg "$cmd" "$apt_pkg" "$dnf_pkg" "$alt_cmd"
 done <<'EOF'
 {{- range .toolList }}
@@ -180,12 +187,14 @@ fi
 # ============================================================
 
 # ============================================================
-# Ghostty（apt: 第三方脚本；dnf 已由 COPR + 工具清单循环安装）
+# Ghostty（仅桌面环境；apt 走第三方脚本，dnf 已由 COPR + 工具清单循环安装）
 # ============================================================
 # 安全提示：apt 路径使用 mkasberg/ghostty-ubuntu 第三方脚本，未做 SHA 校验；
 # 如需校验，先手动下载 install.sh 审查内容后再执行
 echo ""
-if ! command -v ghostty &> /dev/null && [ "$PKG_MANAGER" = "apt" ]; then
+if [ "$HAS_DESKTOP" != true ]; then
+    echo "⏭️  跳过 Ghostty（无桌面环境）"
+elif ! command -v ghostty &> /dev/null && [ "$PKG_MANAGER" = "apt" ]; then
     echo "👻 安装 Ghostty..."
     /bin/bash -c "$(curl -fsSL --connect-timeout 10 --max-time 120 https://raw.githubusercontent.com/mkasberg/ghostty-ubuntu/HEAD/install.sh)" || true
 else
@@ -213,13 +222,16 @@ if ! command -v gh &> /dev/null && [ "$PKG_MANAGER" = "apt" ]; then
     echo ""
     echo "🐙 安装 gh (GitHub CLI)..."
     # 安全提示：cli/cli 官方源，未做 SHA 校验
-    sudo mkdir -p -m 755 /etc/apt/keyrings
-    curl -fsSL --connect-timeout 10 --max-time 30 https://cli.github.com/packages/githubcli-archive-keyring.gpg | \
-        sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null
-    sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | \
-        sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
-    sudo apt update && sudo apt install -y gh || true
+    if sudo mkdir -p -m 755 /etc/apt/keyrings && \
+        curl -fsSL --connect-timeout 10 --max-time 30 https://cli.github.com/packages/githubcli-archive-keyring.gpg | \
+            sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null; then
+        sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | \
+            sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+        sudo apt update && sudo apt install -y gh || true
+    else
+        echo "   ⚠️  gh apt 源配置失败，跳过"
+    fi
 fi
 
 # ============================================================
@@ -228,7 +240,7 @@ fi
 echo ""
 if ! command -v delta &> /dev/null && [ "$PKG_MANAGER" = "apt" ]; then
     echo "📊 安装 git-delta..."
-    install_deb_from_release "dandavison/delta" "git-delta" 1
+    install_deb_from_release "dandavison/delta" "git-delta" 1 || true
 fi
 
 # ============================================================
@@ -236,7 +248,7 @@ fi
 # ============================================================
 if ! command -v lsd &> /dev/null && [ "$PKG_MANAGER" = "apt" ]; then
     echo "📂 安装 lsd..."
-    install_deb_from_release "lsd-rs/lsd" "lsd" 1
+    install_deb_from_release "lsd-rs/lsd" "lsd" 1 || true
 fi
 
 # ============================================================
@@ -244,24 +256,28 @@ fi
 # ============================================================
 if ! command -v glow &> /dev/null && [ "$PKG_MANAGER" = "apt" ]; then
     echo "✨ 安装 glow..."
-    sudo mkdir -p /etc/apt/keyrings
-    curl -fsSL --connect-timeout 10 --max-time 30 https://repo.charm.sh/apt/gpg.key | \
-        sudo gpg --batch --yes --dearmor -o /etc/apt/keyrings/charm.gpg
-    echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | \
-        sudo tee /etc/apt/sources.list.d/charm.list
-    sudo apt update && sudo apt install -y glow || true
+    if command -v gpg &> /dev/null && \
+        sudo mkdir -p -m 755 /etc/apt/keyrings && \
+        curl -fsSL --connect-timeout 10 --max-time 30 https://repo.charm.sh/apt/gpg.key | \
+            sudo gpg --batch --yes --dearmor -o /etc/apt/keyrings/charm.gpg; then
+        echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | \
+            sudo tee /etc/apt/sources.list.d/charm.list > /dev/null
+        sudo apt update && sudo apt install -y glow || true
+    else
+        echo "   ⚠️  glow apt 源配置失败（缺少 gpg 或网络不可达），跳过"
+    fi
 fi
 
 # ============================================================
-# fx（GitHub release tar.gz）
+# fx（GitHub release 裸二进制：fx_linux_amd64 / fx_linux_arm64）
 # ============================================================
 echo ""
 if ! command -v fx &> /dev/null; then
     echo "📋 安装 fx..."
-    if curl -fsSL --connect-timeout 10 --max-time 120 -o "$WORK_DIR/fx.tar.gz" \
-        "https://github.com/antonmedv/fx/releases/latest/download/fx_linux_${ARCH_SUFFIX}.tar.gz"; then
-        tar -xzf "$WORK_DIR/fx.tar.gz" -C "$WORK_DIR"
-        sudo mv "$WORK_DIR/fx" /usr/local/bin/
+    if curl -fsSL --connect-timeout 10 --max-time 120 -o "$WORK_DIR/fx" \
+        "https://github.com/antonmedv/fx/releases/latest/download/fx_linux_${ARCH_SUFFIX}"; then
+        chmod +x "$WORK_DIR/fx"
+        sudo mv "$WORK_DIR/fx" /usr/local/bin/fx
     else
         echo "   ⚠️  fx 下载失败，跳过"
     fi
@@ -291,13 +307,22 @@ else
 fi
 
 # ============================================================
-# Zsh 插件
+# Zsh 插件（按实际插件文件路径判重，避免 command -v 永远判假重复安装）
 # ============================================================
 if command -v zsh &> /dev/null; then
     echo ""
-    echo "🔌 安装 Zsh 插件..."
-    install_pkg zsh-syntax-highlighting zsh-syntax-highlighting zsh-syntax-highlighting
-    install_pkg zsh-autosuggestions zsh-autosuggestions zsh-autosuggestions
+    echo "🔌 检查 Zsh 插件..."
+    for zsh_plugin in zsh-syntax-highlighting zsh-autosuggestions; do
+        if [ -f "/usr/share/${zsh_plugin}/${zsh_plugin}.zsh" ]; then
+            echo "   ✅ ${zsh_plugin} 已安装"
+        else
+            echo "   安装 ${zsh_plugin} ..."
+            case "$PKG_MANAGER" in
+                apt) sudo apt install -y "$zsh_plugin" 2>/dev/null || true ;;
+                dnf) sudo dnf install -y "$zsh_plugin" 2>/dev/null || true ;;
+            esac
+        fi
+    done
 fi
 
 # ============================================================
@@ -312,10 +337,12 @@ else
 fi
 
 # ============================================================
-# Nerd Font
+# Nerd Font（仅桌面环境）
 # ============================================================
 echo ""
-if ! fc-list 2>/dev/null | grep -qi "MesloLGS Nerd Font"; then
+if [ "$HAS_DESKTOP" != true ]; then
+    echo "⏭️  跳过 Nerd Font（无桌面环境）"
+elif ! fc-list 2>/dev/null | grep -qi "MesloLGS Nerd Font"; then
     echo "🔤 安装 MesloLGS Nerd Font..."
     mkdir -p ~/.local/share/fonts/Meslo
     if curl -fsSL --connect-timeout 10 --max-time 120 -o "$WORK_DIR/Meslo.tar.xz" \
@@ -338,7 +365,9 @@ echo "✅ 所有依赖安装完成！"
 echo "══════════════════════════════════════════════════════════"
 echo ""
 echo "📝 后续步骤："
-echo "  1. 重新打开终端"
-echo "  2. 启动 tmux 并按 Ctrl+s Shift+I 安装插件"
+echo "  1. 重新打开终端（加载完整 PATH 与工具初始化）"
+echo "  2. 在新终端中再执行一次: chezmoi apply"
+echo "     （激活 delta / bat Catppuccin 主题 / gh 凭据助手）"
+echo "  3. 启动 tmux 并按 Ctrl+s Shift+I 安装插件"
 echo ""
 {{ end -}}

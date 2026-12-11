@@ -75,6 +75,9 @@ sudo dnf install chezmoi
 
 # 初始化并应用所有配置
 chezmoi init --apply domoxiaojun
+
+# 装完工具后重开终端，再执行一次以激活 delta / bat Catppuccin 主题 / gh 凭据助手
+chezmoi apply
 ```
 
 这条命令会：
@@ -88,11 +91,11 @@ chezmoi init --apply domoxiaojun
 ### Ubuntu/Debian 一键安装
 
 ```bash
-# 安装 chezmoi
-sh -c "$(curl -fsLS get.chezmoi.io)"
+# 安装 chezmoi 到 ~/.local/bin 并初始化应用所有配置
+sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin" init --apply domoxiaojun
 
-# 初始化并应用所有配置
-chezmoi init --apply domoxiaojun
+# 装完工具后重开终端，再执行一次以激活 delta / bat Catppuccin 主题 / gh 凭据助手
+chezmoi apply
 ```
 
 ### macOS 一键安装
@@ -150,7 +153,7 @@ brew install chezmoi
 sudo dnf install chezmoi
 
 # Ubuntu/Debian
-sh -c "$(curl -fsLS get.chezmoi.io)"
+sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
 ```
 
 #### 2. 初始化配置
@@ -189,8 +192,8 @@ tmux
 # 查看修改
 chezmoi diff
 
-# 添加修改的文件
-chezmoi add ~/.bashrc
+# 添加修改的文件（注意模板文件请直接编辑 chezmoi 源仓库，如 dot_zshrc.tmpl / .chezmoitemplates/bash-config）
+chezmoi add ~/.config/yazi/yazi.toml
 
 # 提交更改
 chezmoi cd
@@ -246,8 +249,8 @@ chezmoi managed
 
 | 快捷键        | 功能             |
 | ------------- | ---------------- |
-| `Ctrl+s \|`   | 垂直分屏         |
-| `Ctrl+s -`    | 水平分屏         |
+| `Ctrl+s \|`   | 水平分屏（左右） |
+| `Ctrl+s -`    | 垂直分屏（上下） |
 | `Ctrl+s h/j/k/l` | Vim 风格切换面板 |
 | `Ctrl+s Ctrl+s`  | 发送 Ctrl+s (前缀本身) |
 | `Ctrl+s S`    | 保存会话         |

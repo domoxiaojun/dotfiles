@@ -5,6 +5,11 @@
 # 当 modify_settings.json 或补丁脚本变更时自动触发重跑
 # settings_hash: {{ include "dot_pi/agent/modify_settings.json" | sha256sum }}
 # patch_all_hash: {{ include "dot_pi/agent/scripts/patch-all.mjs" | sha256sum }}
+# patch_aft_hash: {{ include "dot_pi/agent/scripts/patch-aft-pi.mjs" | sha256sum }}
+# patch_fff_hash: {{ include "dot_pi/agent/scripts/patch-pi-fff.mjs" | sha256sum }}
+# patch_automode_hash: {{ include "dot_pi/agent/scripts/patch-pi-automode.mjs" | sha256sum }}
+# patch_advisor_hash: {{ include "dot_pi/agent/scripts/patch-pi-advisor-flow.mjs" | sha256sum }}
+# patch_mc_hash: {{ include "dot_pi/agent/scripts/patch-pi-magic-context.mjs" | sha256sum }}
 # hooks_hash: {{ include "dot_pi/agent/scripts/ensure-patch-hooks.mjs" | sha256sum }}
 # prune_hash: {{ include "dot_pi/agent/scripts/prune-pi-packages.mjs" | sha256sum }}
 # ============================================================

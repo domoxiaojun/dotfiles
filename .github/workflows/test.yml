@@ -8,7 +8,7 @@ on:
 
 jobs:
   # ============================================================
-  # Job 1: 模板渲染 + 渲染后的 shell 脚本语法检查（跨三平台）
+  # Job 1: 模板渲染 + 渲染后的 shell / PowerShell 语法检查（跨三平台）
   # ============================================================
   validate-templates:
     name: Render & syntax-check (${{ matrix.os }})
@@ -62,10 +62,14 @@ jobs:
         run: |
           set -e
           RENDER_DIR="$RUNNER_TEMP/rendered"
-          for f in $(find . -name "*.tmpl" -not -path "./.git/*" -not -name ".chezmoi.yaml.tmpl"); do
-            echo "渲染: $f"
-            chezmoi execute-template --source . -f "$f" > "$RENDER_DIR/$(basename "${f%.tmpl}")"
-          done
+          # 按相对路径保留目录结构，避免 bat/config.tmpl 与 ghostty/config.tmpl 撞名互覆
+          while IFS= read -r f; do
+            rel="${f#./}"
+            out="$RENDER_DIR/${rel%.tmpl}"
+            mkdir -p "$(dirname "$out")"
+            echo "渲染: $rel"
+            chezmoi execute-template --source . -f "$rel" > "$out"
+          done < <(find . -name "*.tmpl" -not -path "./.git/*" -not -name ".chezmoi.yaml.tmpl" | sort)
 
       - name: Syntax check rendered shell scripts
         if: runner.os != 'Windows'
@@ -73,15 +77,30 @@ jobs:
         run: |
           set -e
           RENDER_DIR="$RUNNER_TEMP/rendered"
-          # bash 语法检查
-          for f in "$RENDER_DIR"/*.sh scripts/*.sh dot_pi/agent/modify_settings.json; do
+          # 1. bash 语法检查（渲染出的非空 .sh / dot_bash_aliases + 仓库脚本 + modify_ 脚本）
+          while IFS= read -r f; do
+            [ -s "$f" ] || continue
+            bash -n "$f" && echo "[OK] bash -n $f"
+          done < <(find "$RENDER_DIR" -type f \( -name "*.sh" -o -name "dot_bash_aliases" \) | sort)
+          for f in scripts/*.sh dot_pi/agent/modify_settings.json dot_local/bin/*; do
             [ -f "$f" ] && bash -n "$f" && echo "[OK] bash -n $f"
           done
-          # zsh 语法检查（仅 macOS/Ubuntu 默认有 zsh，Linux 上需先装）
+          # 2. zsh 语法检查
           if command -v zsh >/dev/null 2>&1; then
             for f in "$RENDER_DIR/dot_zshrc" "$RENDER_DIR/dot_zprofile"; do
               [ -f "$f" ] && zsh -n "$f" && echo "[OK] zsh -n $f"
             done
+          fi
+          # 3. macOS 专属渲染脚本 shellcheck（ubuntu 的 shellcheck job 渲染不出 darwin 分支）
+          if [ "$(uname -s)" = "Darwin" ]; then
+            if ! command -v shellcheck >/dev/null 2>&1; then
+              brew install --quiet shellcheck
+            fi
+            while IFS= read -r f; do
+              [ -s "$f" ] || continue
+              echo "shellcheck (macOS): $f"
+              shellcheck -s bash -e SC1090,SC1091,SC2155,SC2034 -S warning "$f"
+            done < <(find "$RENDER_DIR" -type f \( -name "*.sh" -o -name "dot_bash_aliases" \) | sort)
           fi
 
       - name: Syntax check PowerShell (Windows, pwsh 7)
@@ -89,7 +108,7 @@ jobs:
         shell: pwsh
         run: |
           $renderDir = Join-Path $env:RUNNER_TEMP 'rendered'
-          $rendered = @(Get-ChildItem -Path $renderDir -Filter *.ps1 -ErrorAction SilentlyContinue)
+          $rendered = @(Get-ChildItem -Path $renderDir -Recurse -Filter *.ps1 -ErrorAction SilentlyContinue)
           if ($rendered.Count -eq 0) {
             Write-Error "No rendered .ps1 scripts found in $renderDir"
             exit 1
@@ -116,7 +135,7 @@ jobs:
           # 全新 Windows 10/11 首次初始化时只有 Windows PowerShell 5.1 (powershell.exe)，
           # 必须确保渲染出的安装脚本与仓库 .ps1 都被真正解析且不含 ?? / ?: 等 PS 7+ 语法
           $renderDir = Join-Path $env:RUNNER_TEMP 'rendered'
-          $rendered = @(Get-ChildItem -Path $renderDir -Filter *.ps1 -ErrorAction SilentlyContinue)
+          $rendered = @(Get-ChildItem -Path $renderDir -Recurse -Filter *.ps1 -ErrorAction SilentlyContinue)
           if ($rendered.Count -eq 0) {
             Write-Error "No rendered .ps1 scripts found in $renderDir"
             exit 1
@@ -137,10 +156,10 @@ jobs:
           }
 
   # ============================================================
-  # Job 2: shellcheck 静态检查
+  # Job 2: shellcheck + JSON / JSONC / TOML / JS 静态检查
   # ============================================================
   shellcheck:
-    name: shellcheck
+    name: shellcheck & config lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -151,25 +170,28 @@ jobs:
       - name: Render shell scripts and shellcheck
         run: |
           export PATH="$HOME/.local/bin:$PATH"
-          mkdir -p /tmp/rendered "$HOME/.config/chezmoi"
+          RENDER_DIR="$RUNNER_TEMP/rendered"
+          mkdir -p "$RENDER_DIR" "$HOME/.config/chezmoi"
           # 先生成 chezmoi.yaml 让模板能拿到 .git.user.name 等数据
           chezmoi execute-template --source . --init \
             --promptString "name=CI" --promptString "email=ci@example.com" \
             < .chezmoi.yaml.tmpl > "$HOME/.config/chezmoi/chezmoi.yaml"
-          for f in $(find . -name "*.sh.tmpl" -not -path "./.git/*"); do
-            echo "渲染: $f"
-            chezmoi execute-template --source . -f "$f" \
-              > "/tmp/rendered/$(basename "${f%.tmpl}")"
-          done
+          while IFS= read -r f; do
+            rel="${f#./}"
+            out="$RENDER_DIR/${rel%.tmpl}"
+            mkdir -p "$(dirname "$out")"
+            echo "渲染: $rel"
+            chezmoi execute-template --source . -f "$rel" > "$out"
+          done < <(find . -type f \( -name "*.sh.tmpl" -o -name "dot_bash_aliases.tmpl" \) -not -path "./.git/*" | sort)
           # shellcheck 阻断模式：发现 warning 及以上问题即失败
           # 排除项说明——SC1090/1091: source 动态路径；SC2155: local 同时赋值；SC2034: 未使用变量（chezmoi 注入的可能用）
           status=0
-          for f in /tmp/rendered/*.sh; do
+          while IFS= read -r f; do
             # 跳过空文件（darwin 脚本在 linux 上渲染为空，属预期）
             [ -s "$f" ] || continue
             echo "shellcheck: $f"
-            shellcheck -e SC1090,SC1091,SC2155,SC2034 -S warning "$f" || status=1
-          done
+            shellcheck -s bash -e SC1090,SC1091,SC2155,SC2034 -S warning "$f" || status=1
+          done < <(find "$RENDER_DIR" -type f | sort)
           # 仓库内的纯 shell 脚本（不经模板渲染，如部署到 ~/.local/bin 的工具、hooks 与 modify_ 脚本）
           for f in dot_local/bin/* scripts/*.sh dot_pi/agent/modify_settings.json; do
             [ -f "$f" ] || continue
@@ -177,6 +199,48 @@ jobs:
             shellcheck -e SC1090,SC1091,SC2155,SC2034 -S warning "$f" || status=1
           done
           exit $status
+
+      - name: Lint JS, JSON, JSONC, and TOML configs
+        run: |
+          set -e
+          for f in dot_pi/agent/scripts/*.mjs; do
+            node --check "$f" && echo "[OK] node --check $f"
+          done
+          node -e '
+            const fs = require("fs");
+            const jsonFiles = [
+              "dot_pi/agent/advisor.json",
+              "dot_pi/agent/pi-fff.json",
+              "dot_pi/agent/web-search.json",
+              "dot_pi/agent/zentui.json",
+              "dot_pi/agent/extensions/pi-automode/config.json",
+            ];
+            for (const f of jsonFiles) {
+              JSON.parse(fs.readFileSync(f, "utf8"));
+              console.log("[OK] JSON " + f);
+            }
+            const stripJsonc = (s) =>
+              s.replace(/\\"|"(?:\\"|[^"])*"|(\/\/.*|\/\*[\s\S]*?\*\/)/g, (m, g) => (g ? "" : m))
+               .replace(/,(\s*[}\]])/g, "$1");
+            for (const f of [
+              "private_dot_config/cortexkit/aft.jsonc",
+              "private_dot_config/cortexkit/magic-context.jsonc",
+            ]) {
+              JSON.parse(stripJsonc(fs.readFileSync(f, "utf8")));
+              console.log("[OK] JSONC " + f);
+            }
+          '
+          python3 -c '
+            import tomllib
+            for f in [
+              "private_dot_config/starship.toml",
+              "private_dot_config/yazi/yazi.toml",
+              "private_dot_config/yazi/theme.toml",
+            ]:
+              with open(f, "rb") as fp:
+                tomllib.load(fp)
+              print(f"[OK] TOML {f}")
+          '
 
   # ============================================================
   # Job 3: yamllint 检查 yaml 格式
