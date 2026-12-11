@@ -23,28 +23,53 @@ fi
 # =========================
 __dotfiles_init_cache() {
     local tool="$1" cache="$2"
-    local bin __fzf_dir
+    local bin tmp __fzf_f
     bin=$(command -v "$tool" 2>/dev/null) || return 0
-    if [ ! -f "$cache" ] || [ "$bin" -nt "$cache" ]; then
+    # 用 ! -s 覆盖历史 0 字节损坏缓存（例如旧版 fzf < 0.48 遗留的空缓存）
+    if [ ! -s "$cache" ] || [ "$bin" -nt "$cache" ]; then
         mkdir -p "$(dirname "$cache")"
+        tmp="${cache}.tmp.$$"
+        : > "$tmp"
         case "$tool" in
-            starship)  "$bin" init "$__DOTFILES_SHELL" > "$cache" 2>/dev/null || true ;;
-            zoxide)    "$bin" init "$__DOTFILES_SHELL" > "$cache" 2>/dev/null || true ;;
+            starship)  "$bin" init "$__DOTFILES_SHELL" > "$tmp" 2>/dev/null || true ;;
+            zoxide)    "$bin" init "$__DOTFILES_SHELL" > "$tmp" 2>/dev/null || true ;;
             fzf)
-                if ! "$bin" "--$__DOTFILES_SHELL" > "$cache" 2>/dev/null || [ ! -s "$cache" ]; then
-                    # 兼容 fzf < 0.48（如 Ubuntu 22.04=0.29 / 24.04=0.44 尚不支持 --bash/--zsh）
-                    : > "$cache"
-                    for __fzf_dir in /usr/share/doc/fzf/examples /usr/share/fzf/shell; do
-                        if [ -f "${__fzf_dir}/key-bindings.${__DOTFILES_SHELL}" ]; then
-                            [ -f "${__fzf_dir}/completion.${__DOTFILES_SHELL}" ] && \
-                                cat "${__fzf_dir}/completion.${__DOTFILES_SHELL}" >> "$cache"
-                            cat "${__fzf_dir}/key-bindings.${__DOTFILES_SHELL}" >> "$cache"
+                if ! "$bin" "--$__DOTFILES_SHELL" > "$tmp" 2>/dev/null || [ ! -s "$tmp" ]; then
+                    # 兼容 fzf < 0.48（Ubuntu 22.04=0.29 / 24.04=0.44 尚不支持 --bash/--zsh）：
+                    # 独立探测 completion 与 key-bindings（Debian/Ubuntu、Fedora、Arch 路径各异）
+                    : > "$tmp"
+                    for __fzf_f in \
+                        "/usr/share/doc/fzf/examples/completion.${__DOTFILES_SHELL}" \
+                        "/usr/share/bash-completion/completions/fzf" \
+                        "/usr/share/fzf/shell/completion.${__DOTFILES_SHELL}" \
+                        "/usr/share/fzf/completion.${__DOTFILES_SHELL}"; do
+                        if [ "$__fzf_f" = "/usr/share/bash-completion/completions/fzf" ] && [ "$__DOTFILES_SHELL" != "bash" ]; then
+                            continue
+                        fi
+                        if [ -r "$__fzf_f" ]; then
+                            cat "$__fzf_f" >> "$tmp"
+                            printf '\n' >> "$tmp"
+                            break
+                        fi
+                    done
+                    for __fzf_f in \
+                        "/usr/share/doc/fzf/examples/key-bindings.${__DOTFILES_SHELL}" \
+                        "/usr/share/fzf/shell/key-bindings.${__DOTFILES_SHELL}" \
+                        "/usr/share/fzf/key-bindings.${__DOTFILES_SHELL}"; do
+                        if [ -r "$__fzf_f" ]; then
+                            cat "$__fzf_f" >> "$tmp"
+                            printf '\n' >> "$tmp"
                             break
                         fi
                     done
                 fi
                 ;;
         esac
+        if [ -s "$tmp" ]; then
+            mv -f "$tmp" "$cache"
+        else
+            rm -f "$tmp"
+        fi
     fi
     # 容错：缓存空或损坏时不中断 shell 启动
     [ -s "$cache" ] && { . "$cache" 2>/dev/null || true; }
