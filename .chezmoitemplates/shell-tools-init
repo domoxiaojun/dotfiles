@@ -164,5 +164,10 @@ case ":${PATH}:" in
 esac
 case ":${PATH}:" in
     *":${HOME}/.local/bin:"*) ;;
+{{ if eq .chezmoi.os "darwin" -}}
+    # macOS：Homebrew 优先，~/.local/bin 追加到 PATH 末尾（避免插件/uv 遗留的 python 等遮蔽 brew 命令）
+    *) export PATH="${PATH}:${HOME}/.local/bin" ;;
+{{ else -}}
     *) export PATH="${HOME}/.local/bin:${PATH}" ;;
+{{ end -}}
 esac

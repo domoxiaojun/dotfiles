@@ -76,6 +76,7 @@
 - `dot_gitconfig.tmpl`：通过 `lookPath "gh"` 条件生成 GitHub / Gist 的 `gh auth git-credential` 配置，消除本机 `chezmoi-check` 对 `.gitconfig` 的常态漂移告警
 
 ### Changed
+- `.chezmoitemplates/shell-tools-init`：macOS 上将 `~/.local/bin` 改为追加到 `PATH` 末尾以保持 Homebrew 优先（避免 `~/.local/bin` 里 uv/WorkBuddy 遗留的 `python*` 遮蔽 `brew` 命令），Linux/Windows 保持前置；同步收编 12-20 本机手改 `~/.zshrc` 造成的漂移
 - Pi / CortexKit 配置同步到本机最新状态：
   - `dot_pi/agent/advisor.json`：advisor 改回 `Sumpter/gemini-4-carbon`，fallback 升至 `Sumpter/gpt-6.3-astra`
   - `dot_pi/agent/modify_settings.json`：新增 `npm:pi-codeblocks`；`modelThinkingLevels` 对齐 `Sumpter/*` 与 `google-ai-ultra/*` 当前模型清单（新增 `gpt-6.3-astra`/`qwen4`/`hy4`/`hy4flash-free` 等并修正若干档位）；`defaultProvider`/`defaultModel`/`defaultThinkingLevel` 显式写入 `Sumpter/deepseek-v4.1-flash` + `high`；关闭 `cacheWarming`（idle → off）及对应通知
