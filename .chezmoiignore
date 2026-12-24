@@ -57,7 +57,11 @@ Documents/
 *~
 
 # 私密文件不同步到 GitHub（如需同步部分 SSH 配置，建议用 chezmoi encrypt 加密）
-.ssh/
+# ~/.ssh 仅加密纳管 config / config.d / bin，其余（私钥、known_hosts、authorized_keys 等）保持忽略
+.ssh/*
+!.ssh/config
+!.ssh/config.d/
+!.ssh/bin/
 .gnupg/
 
 # 辅助脚本目录（不同步到 home）
@@ -66,4 +70,7 @@ scripts/
 # 未就绪 age 私钥时跳过加密目标文件，防止首轮 init --apply 装包前死锁及 CI/Windows 报错
 {{ if not (stat (joinPath .chezmoi.homeDir ".config/chezmoi/key.txt")) }}
 .pi/agent/models.json
+.ssh/config
+.ssh/config.d/
+.ssh/bin/
 {{ end }}

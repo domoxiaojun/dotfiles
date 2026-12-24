@@ -3,6 +3,6 @@
   "advisorEffort": "high",
   "advisorFallbackModel": "Sumpter/gpt-6.3-astra",
   "showUsageFooter": true,
-  "advisorToolsEnabled": true,
+  "advisorToolsEnabled": false,
   "alwaysOn": false
 }

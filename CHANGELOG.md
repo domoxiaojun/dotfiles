@@ -5,6 +5,8 @@
 ## [Unreleased]
 
 ### Added
+- `~/.ssh` 关键 SSH 配置改为 age 加密纳管：`private_dot_ssh/encrypted_config.age`、`private_dot_ssh/private_config.d/*`（20 台主机片段）与 `private_dot_ssh/bin/encrypted_executable_*.age`（DoH ProxyCommand 脚本）；`.chezmoiignore` 由整目录 `.ssh/` 改为仅放行 config/config.d/bin，私钥、`known_hosts`、`authorized_keys` 等继续忽略，缺 age 私钥时与 `models.json` 一并跳过
+- `~/.ssh/config` 与 `~/.ssh/bin/ssh-doh-proxy.sh` 去除硬编码 `/Users/kkl`：ProxyCommand 改用 `~/.ssh/bin/...`（`%d` 不被 ProxyCommand 支持），脚本改用 `${HOME}`
 - `age` 加密集成 + Bitwarden (`rbw`) 自动拉取钩子（`scripts/ensure-age-key.sh`，挂载为 `hooks.read-source-state.pre`）：老机器零开销秒退，新机器交互引导自托管/官方 Bitwarden 登录并自动恢复 `~/.config/chezmoi/key.txt`；配合 `.chezmoiignore` 在缺少私钥时自动跳过加密文件，彻底避免首轮 `init --apply` 与 CI 死锁
 - Pi & CortexKit 完整配置纳管：`dot_pi/agent/`（含 `age` 加密的 `encrypted_models.json.age`、扩展配置、本地 `.ts` 扩展及自动补丁脚本）、`private_dot_config/cortexkit/`（`aft.jsonc`、`magic-context.jsonc`）以及 `run_onchange_after_90-install-pi-packages.sh.tmpl` 自动装包脚本
 - 全局 `.gitignore_global` 并在 `dot_gitconfig.tmpl` 配置 `core.excludesfile`
@@ -78,6 +80,7 @@
 ### Changed
 - `.chezmoitemplates/shell-tools-init`：macOS 上将 `~/.local/bin` 改为追加到 `PATH` 末尾以保持 Homebrew 优先（避免 `~/.local/bin` 里 uv/WorkBuddy 遗留的 `python*` 遮蔽 `brew` 命令），Linux/Windows 保持前置；同步收编 12-20 本机手改 `~/.zshrc` 造成的漂移
 - Pi / CortexKit 配置同步到本机最新状态：
+  - `dot_pi/agent/advisor.json`：`advisorToolsEnabled` 关闭（对齐本机 Pi UI 改动）
   - `dot_pi/agent/advisor.json`：advisor 改回 `Sumpter/gemini-4-carbon`，fallback 升至 `Sumpter/gpt-6.3-astra`
   - `dot_pi/agent/modify_settings.json`：新增 `npm:pi-codeblocks`；`modelThinkingLevels` 对齐 `Sumpter/*` 与 `google-ai-ultra/*` 当前模型清单（新增 `gpt-6.3-astra`/`qwen4`/`hy4`/`hy4flash-free` 等并修正若干档位）；`defaultProvider`/`defaultModel`/`defaultThinkingLevel` 显式写入 `Sumpter/deepseek-v4.1-flash` + `high`；关闭 `cacheWarming`（idle → off）及对应通知
   - `private_dot_config/cortexkit/magic-context.jsonc`：`execute_threshold_percentage` 32 → 45，`execute_threshold_tokens` 改为 450k/380k/420k/200k 口径并补 `gpt-6.3`/`qwen4`/`hy4`/`hy4flash`；historian/dreamer 固定 `thinking_level`（`medium`/`low`）并关闭 dreamer 的 `compress-cues` 定时；`embedding` 本地模型改为 `Xenova/bge-small-zh-v1.5`（`q8`）；`cache_ttl` 补 `codex`/`qwen4`/`hy4`/`hy4flash`/`claude`/`gemini`
