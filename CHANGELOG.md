@@ -38,7 +38,14 @@
 - CI 加 shellcheck / yamllint / 语法检查 / 配置加载验证
 - tmux TPM 未装时友好提示
 
+### Removed
+- 移除 `@cortexkit/aft-pi`（AFT）Pi 插件及其全部配置/脚本/数据：`private_dot_config/cortexkit/aft.jsonc`、`dot_pi/agent/scripts/patch-aft-pi.mjs`、`modify_settings.json` / `patch-all.mjs` / `test.yml` 中的引用，以及本机 `~/.cache/aft`（1.0G）与 `~/.local/share/cortexkit/aft`（13G）；上游 0.73.0 callgraph 解析在 magpie 仓库上内存失控并写 12G 溢写文件，导致整机卡死
+
 ### Fixed
+- 修复 Pi Sumpter `models.json` 中 `thinkingLevelMap` 手写漂移（如 `deepseek-v4.1-flash` 误开 7 级、`claude-opus-5-5-high`/`hy4` 虚标、`codex-auto-review` 漏掉 `max`）：
+  - 新增本地 Pi 扩展 `dot_pi/agent/extensions/sumpter-models.ts`（含 `/sumpter-models` 命令）：零阻塞读取 `models.json` 与独立缓存 `~/.pi/agent/sumpter-models-cache.json`，在 `refreshModels` 时自动从 Sumpter `/v1/models` 的 `reasoning_levels` 生成精确 `thinkingLevelMap`，同时严格保留 `models.json` 中策划的模型清单、分模型 `api`、`contextWindow`、`maxTokens`、`cost.tiers` 与 `compat`
+  - 重加密更新 `dot_pi/agent/encrypted_models.json.age`：移除 `Sumpter.models[]` 中硬编码的 `thinkingLevelMap`，并为 `/v1/models` 漏报思考能力的 `qwen4` 在 `modelOverrides` 中显式锁定可用思考级别（含 `minimal: null`）
+- `dot_pi/agent/scripts/patch-pi-magic-context.mjs`：为 models-dev 窗口/限额模块的 `modelKeyLookupOrder(providerID, modelID)` 补上路由分组感知补丁（模型族按 `-`/`:` 回溯、剥离路由分组前缀、补 `provider/*` 通配），修复 `output_reserve` 对 `Sumpter/*` 与 `agent/*` 等路由模型命中不到族级配置的问题；`extractFunction` 改为先消费 `//` 与 `/* */` 注释，避免注释里的斜杠被误判为正则起始而吞掉函数闭合大括号
 - 全仓跨平台审计修复（Linux / Starship / Pi 补丁 / CI / 文档）：
   - `.chezmoiscripts/run_onchange_linux_install-packages.sh.tmpl`（v3.2.0）：修复 `fx` 下载 URL 404 死链改为裸二进制 `fx_linux_${ARCH_SUFFIX}`；无桌面服务器/容器跳过 Ghostty COPR、Ghostty 与 Nerd Font 安装；Ubuntu `apt` 补齐 `gnupg` 并为 `gh`/`glow` 源配置增加容错避免 `set -e` 中断；`zsh` 插件改为按文件路径判重；收尾补充二次 `chezmoi apply` 提示
   - `.chezmoitemplates/shell-tools-init`：`fzf` 初始化缓存兼容 Ubuntu 22.04/24.04 等旧版 `fzf < 0.48`（`--bash`/`--zsh` 失败时自动回退发行版自带 `completion` + `key-bindings` 脚本）
@@ -69,6 +76,11 @@
 - `dot_gitconfig.tmpl`：通过 `lookPath "gh"` 条件生成 GitHub / Gist 的 `gh auth git-credential` 配置，消除本机 `chezmoi-check` 对 `.gitconfig` 的常态漂移告警
 
 ### Changed
+- Pi / CortexKit 配置同步到本机最新状态：
+  - `dot_pi/agent/advisor.json`：advisor 改回 `Sumpter/gemini-4-carbon`，fallback 升至 `Sumpter/gpt-6.3-astra`
+  - `dot_pi/agent/modify_settings.json`：新增 `npm:pi-codeblocks`；`modelThinkingLevels` 对齐 `Sumpter/*` 与 `google-ai-ultra/*` 当前模型清单（新增 `gpt-6.3-astra`/`qwen4`/`hy4`/`hy4flash-free` 等并修正若干档位）；`defaultProvider`/`defaultModel`/`defaultThinkingLevel` 显式写入 `Sumpter/deepseek-v4.1-flash` + `high`；关闭 `cacheWarming`（idle → off）及对应通知
+  - `private_dot_config/cortexkit/magic-context.jsonc`：`execute_threshold_percentage` 32 → 45，`execute_threshold_tokens` 改为 450k/380k/420k/200k 口径并补 `gpt-6.3`/`qwen4`/`hy4`/`hy4flash`；historian/dreamer 固定 `thinking_level`（`medium`/`low`）并关闭 dreamer 的 `compress-cues` 定时；`embedding` 本地模型改为 `Xenova/bge-small-zh-v1.5`（`q8`）；`cache_ttl` 补 `codex`/`qwen4`/`hy4`/`hy4flash`/`claude`/`gemini`
+  - `dot_pi/agent/web-search.json`、`dot_pi/agent/extensions/pi-automode/config.json`：provider 前缀 `kekulv/*` → `Sumpter/*`
 - Linux 安装脚本改为遍历 `.chezmoidata/tools.yaml`（`apt`/`dnf`/`apt_cmd` 字段首次真正生效，与 darwin/windows 一致）；yaml 变更即触发脚本重跑；`install_pkg` 增加 alt_command 参数与 `-` 空值哨兵
 - `install_deb_from_release` 版本号改经 `releases/latest` 的 302 重定向获取，避开 GitHub API 匿名限流（60 次/小时）
 - gitconfig 的 delta 检测改为模板内 `lookPath`：配置数据只在 init 时渲染并冻结，文件模板每次 apply 重新求值，首装装完 delta 后再 apply 一次即自愈

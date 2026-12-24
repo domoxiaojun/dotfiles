@@ -223,7 +223,6 @@ jobs:
               s.replace(/\\"|"(?:\\"|[^"])*"|(\/\/.*|\/\*[\s\S]*?\*\/)/g, (m, g) => (g ? "" : m))
                .replace(/,(\s*[}\]])/g, "$1");
             for (const f of [
-              "private_dot_config/cortexkit/aft.jsonc",
               "private_dot_config/cortexkit/magic-context.jsonc",
             ]) {
               JSON.parse(stripJsonc(fs.readFileSync(f, "utf8")));

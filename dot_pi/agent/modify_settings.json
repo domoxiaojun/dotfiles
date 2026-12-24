@@ -37,53 +37,45 @@ read -r -d '' MANAGED_JSON <<'EOF' || true
         "+dist/index.js"
       ]
     },
-    {
-      "source": "npm:@cortexkit/aft-pi",
-      "extensions": [
-        "+dist/index.js"
-      ]
-    },
     "npm:pi-context-view",
     "npm:@narumitw/pi-btw",
     "npm:pi-background-tasks",
     "npm:@hank-warren/pi-stats",
     "npm:pi-sticky-model",
-    "npm:pi-advisor-flow"
+    "npm:pi-advisor-flow",
+    "npm:pi-codeblocks"
   ],
   "skills": [
     "!opencli-*",
     "!smart-search"
   ],
   "modelThinkingLevels": {
-    "kekulv/gpt-6.2-astra": "xhigh",
-    "kekulv/gpt-6.2-sol": "xhigh",
-    "kekulv/gpt-6.1-sol": "xhigh",
-    "kekulv/gpt-6.1-terra": "high",
-    "kekulv/gpt-6-sol": "xhigh",
-    "kekulv/gpt-6-luna": "low",
-    "kekulv/gpt-6-chat-thinking": "high",
-    "kekulv/gpt-5.6-sol": "xhigh",
-    "kekulv/gpt-5.6-terra": "high",
-    "kekulv/gpt-5.6-luna": "low",
-    "kekulv/gpt-5.3-codex-spark": "high",
-    "kekulv/codex-auto-review": "high",
-    "kekulv/gemini-4-hydrogen-xhigh": "xhigh",
-    "kekulv/gemini-4-neon-xhigh": "xhigh",
-    "kekulv/gemini-4-neon": "high",
-    "kekulv/gemini-4-carbon": "high",
-    "kekulv/gemini-4-argon-high": "high",
-    "kekulv/gemini-3.8-flash-high": "high",
-    "kekulv/gemini-3.7-flash-high": "high",
-    "kekulv/gemini-3.6-flash-high": "high",
-    "kekulv/grok-4.7": "high",
-    "kekulv/grok-4.7-build-fast": "high",
-    "kekulv/grok-4.6": "high",
-    "kekulv/claude-opus-5-5-high": "high",
-    "kekulv/claude-sonnet-5-5-high": "high",
-    "kekulv/deepseek-v4.1-flash": "high"
+    "Sumpter/gpt-6.3-astra": "xhigh",
+    "Sumpter/gpt-6.2-astra": "xhigh",
+    "Sumpter/gpt-6.2-sol": "xhigh",
+    "Sumpter/gpt-6.1-terra": "high",
+    "Sumpter/gpt-6-luna": "low",
+    "Sumpter/codex-auto-review": "high",
+    "Sumpter/gemini-4-hydrogen-xhigh": "xhigh",
+    "Sumpter/gemini-4-neon-xhigh": "xhigh",
+    "Sumpter/gemini-4-neon": "xhigh",
+    "Sumpter/gemini-4-carbon": "high",
+    "Sumpter/grok-4.7": "high",
+    "Sumpter/grok-4.7-build-fast": "high",
+    "Sumpter/grok-4.6": "high",
+    "Sumpter/claude-opus-5-5-high": "high",
+    "Sumpter/claude-sonnet-5-5-high": "high",
+    "Sumpter/deepseek-v4.1-flash": "high",
+    "Sumpter/qwen4": "high",
+    "Sumpter/hy4": "high",
+    "Sumpter/hy4flash-free": "high",
+    "google-ai-ultra/gemini-4-hydrogen": "xhigh",
+    "google-ai-ultra/gemini-4-neon": "xhigh",
+    "google-ai-ultra/gemini-4-carbon": "high",
+    "google-ai-ultra/gemini-3.5-flash-lite": "high"
   },
   "showHardwareCursor": true,
-  "cacheWarming": "idle",
+  "cacheWarming": "off",
   "markdown": {
     "mermaid": "streaming"
   },
@@ -95,7 +87,7 @@ read -r -d '' MANAGED_JSON <<'EOF' || true
   },
   "notices": {
     "cacheMisses": true,
-    "cacheWarming": true,
+    "cacheWarming": false,
     "compactionCosts": true,
     "reasoningDrops": true
   }
@@ -110,7 +102,12 @@ if command -v node >/dev/null 2>&1; then
       try { existing = JSON.parse(raw); } catch { existing = {}; }
     }
     const managed = JSON.parse(process.env.MANAGED_JSON);
-    const merged = Object.assign({ lastChangelogVersion: "1.9.0" }, existing, managed);
+    const merged = Object.assign({
+      lastChangelogVersion: "1.9.0",
+      defaultProvider: "Sumpter",
+      defaultModel: "deepseek-v4.1-flash",
+      defaultThinkingLevel: "high"
+    }, existing, managed);
     process.stdout.write(JSON.stringify(merged, null, 2));
   ' 2>/dev/null)" && [[ -n "${MERGED}" ]]; then
     printf '%s' "${MERGED}"
@@ -132,7 +129,14 @@ if raw:
     except Exception:
         existing = {}
 managed = json.loads(os.environ["MANAGED_JSON"])
-merged = {"lastChangelogVersion": "1.9.0", **existing, **managed}
+merged = {
+    "lastChangelogVersion": "1.9.0",
+    "defaultProvider": "Sumpter",
+    "defaultModel": "deepseek-v4.1-flash",
+    "defaultThinkingLevel": "high",
+    **existing,
+    **managed,
+}
 sys.stdout.write(json.dumps(merged, indent=2, ensure_ascii=False))
 ' 2>/dev/null)" && [[ -n "${MERGED}" ]]; then
       printf '%s' "${MERGED}"

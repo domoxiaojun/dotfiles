@@ -49,9 +49,22 @@ function extractFunction(code, name, { generator = false } = {}) {
   let depth = 0;
   let quote = null;
   let inRegex = false;
+  let inLineComment = false;
+  let inBlockComment = false;
   let escaped = false;
   for (let i = braceStart; i < code.length; i += 1) {
     const ch = code[i];
+    if (inLineComment) {
+      if (ch === "\n") inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && code[i + 1] === "/") {
+        inBlockComment = false;
+        i += 1;
+      }
+      continue;
+    }
     if (escaped) {
       escaped = false;
       continue;
@@ -68,11 +81,23 @@ function extractFunction(code, name, { generator = false } = {}) {
       if (ch === "/") inRegex = false;
       continue;
     }
+    // Comments must be consumed before the regex heuristic: a `//` comment would
+    // otherwise open a phantom regex that swallows the closing brace.
+    if (ch === "/" && code[i + 1] === "/") {
+      inLineComment = true;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && code[i + 1] === "*") {
+      inBlockComment = true;
+      i += 1;
+      continue;
+    }
     if (ch === '"' || ch === "'" || ch === "`") {
       quote = ch;
       continue;
     }
-    if (ch === "/" && code[i + 1] !== "/" && code[i + 1] !== "*") inRegex = true;
+    if (ch === "/") inRegex = true;
     else if (ch === "{" && !inRegex) depth += 1;
     else if (ch === "}") {
       depth -= 1;
@@ -81,6 +106,23 @@ function extractFunction(code, name, { generator = false } = {}) {
   }
   return null;
 }
+
+// Third lookup variant: the models-dev window/limit module resolves
+// `output_reserve` through `modelKeyLookupOrder(providerID, modelID)`, which
+// returns plain strings and, unpatched, only remaps provider prefixes:
+//
+//   magpie/group/deepseek-flash -> magpie/group/deepseek-flash,
+//                                  group/deepseek-flash                (no family key)
+//
+// Measured before the patch below: resolveOutputReserve("magpie",
+// "group/deepseek-flash", { deepseek: 111, "magpie/deepseek-flash": 222,
+// default: 999 }) returned 999, and ("Sumpter", "deepseek-v4.1-flash") also
+// returned 999 instead of the configured family value. execute_threshold_tokens
+// and cache_ttl are unaffected — they use the generator and array variants.
+const STRING_CANDIDATE_MARKER = "magic-context patch: routing-group aware (models-dev)";
+
+const STRING_CANDIDATE_TARGET =
+  '  const candidates = [...modelRefLookupOrder(`${providerID}/${modelID}`), modelID];';
 
 const GENERATOR_PATCH = `function* modelKeyLookupOrder(modelKey) {
   // ${MARKER}
@@ -127,6 +169,88 @@ const ARRAY_CANDIDATE_PATCH_BLOCK = `    let routedID = modelID;
         break;
       routedID = routedID.slice(routedSlash + 1);
     }`;
+
+const STRING_CANDIDATE_PATCH = `function modelKeyLookupOrder(providerID, modelID) {
+  // ${STRING_CANDIDATE_MARKER}
+  const providerRefs = modelRefLookupOrder(\`\${providerID}/\${modelID}\`);
+  const providerPrefixes = providerRefs.map((ref) => {
+    const providerSlash = ref.indexOf("/");
+    return providerSlash > 0 ? ref.slice(0, providerSlash) : ref;
+  });
+  const candidates = [];
+  const pushRoutedID = (id) => {
+    let routedID = id;
+    while (routedID.length > 0) {
+      for (const providerPrefix of providerPrefixes)
+        candidates.push(\`\${providerPrefix}/\${routedID}\`);
+      candidates.push(routedID);
+      const routedSlash = routedID.indexOf("/");
+      if (routedSlash <= 0 || routedSlash === routedID.length - 1)
+        break;
+      routedID = routedID.slice(routedSlash + 1);
+    }
+  };
+  const pushModelID = (id) => {
+    let modelId = id;
+    while (modelId.length > 0) {
+      pushRoutedID(modelId);
+      const lastDash = modelId.lastIndexOf("-");
+      if (lastDash <= 0)
+        break;
+      modelId = modelId.slice(0, lastDash);
+    }
+  };
+  pushModelID(modelID);
+  const colon = modelID.lastIndexOf(":");
+  if (colon > 0)
+    pushModelID(modelID.slice(0, colon));
+  for (const providerPrefix of providerPrefixes)
+    candidates.push(\`\${providerPrefix}/*\`);
+  return [...new Set(candidates)];
+}`;
+
+function patchStringCandidateFile(path) {
+  if (!existsSync(path)) {
+    console.error(`[pi-packages] magic-context dist file missing: ${path}`);
+    process.exitCode = 1;
+    return;
+  }
+  const code = readFileSync(path, "utf8");
+  const fn = extractFunction(code, "modelKeyLookupOrder");
+  if (!fn) {
+    console.error(
+      `[pi-packages] models-dev modelKeyLookupOrder not found in ${path}; cannot apply routing-group patch`
+    );
+    process.exitCode = 1;
+    return;
+  }
+  const alreadyOurs = fn.text.includes(STRING_CANDIDATE_MARKER);
+  // The wildcard pass was added after the first release of this patch: an
+  // earlier patched body is upgraded in place instead of counting as done.
+  const isCurrent = alreadyOurs && fn.text.includes("candidates.push(`${providerPrefix}/*`)");
+  if (isCurrent) {
+    console.log(`[pi-packages] magic-context models-dev matcher already patched (${path})`);
+    return;
+  }
+  if (!alreadyOurs && !fn.text.startsWith("function modelKeyLookupOrder(providerID, modelID) {")) {
+    console.error(
+      `[pi-packages] models-dev modelKeyLookupOrder not recognised in ${path}; cannot apply routing-group patch`
+    );
+    process.exitCode = 1;
+    return;
+  }
+  if (!alreadyOurs && !fn.text.includes(STRING_CANDIDATE_TARGET)) {
+    console.error(
+      `[pi-packages] models-dev lookup body not recognised in ${path}; cannot apply routing-group patch`
+    );
+    process.exitCode = 1;
+    return;
+  }
+  writeFileSync(path, code.slice(0, fn.start) + STRING_CANDIDATE_PATCH + code.slice(fn.end), "utf8");
+  console.log(
+    `[pi-packages] Patched magic-context models-dev matcher (routing-group aware): ${path}`
+  );
+}
 
 function patchGeneratorFile(path) {
   if (!existsSync(path)) {
@@ -360,8 +484,29 @@ export function patchPiMagicContext() {
   patchGeneratorFile(join(dir, "index.js"));
   // Shared chunk: array-of-candidate variant used by resolveModelConfigValue.
   for (const chunk of findArrayCandidateFiles(dir)) patchArrayCandidateFile(chunk);
+  // models-dev window/limit chunk: string-array variant used by resolveOutputReserve.
+  for (const chunk of findStringCandidateFiles(dir)) patchStringCandidateFile(chunk);
   // Image parts must be billed at PI_IMAGE_TOKENS, not as their base64 payload.
   for (const file of findImageTokenFiles(dir)) patchImageTokenFile(file);
+}
+
+function findStringCandidateFiles(dir) {
+  const found = [];
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".js")) continue;
+    const path = join(dir, name);
+    const code = readFileSync(path, "utf8");
+    if (code.includes("function modelKeyLookupOrder(providerID, modelID)")) {
+      found.push(path);
+    }
+  }
+  if (found.length === 0) {
+    console.error(
+      `[pi-packages] models-dev chunk holding modelKeyLookupOrder(providerID, modelID) not found in ${dir}; cannot apply routing-group patch`
+    );
+    process.exitCode = 1;
+  }
+  return found;
 }
 
 function findArrayCandidateFiles(dir) {

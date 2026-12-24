@@ -3,39 +3,56 @@
   "enabled": true,
   "allow_home_project": true,
   "execute_threshold_percentage": {
-    "default": 32
+    "default": 45
   },
   "execute_threshold_tokens": {
-    "gpt-6": 272000,
-    "gpt-6.1": 272000,
-    "gpt-6.2": 272000,
-    "gpt-5.6": 272000,
-    "grok": 160000,
-    "claude": 272000,
-    "gemini": 272000,
-    "glm": 272000,
-    "deepseek": 272000
+    "gpt-6": 450000,
+    "gpt-6.1": 450000,
+    "gpt-6.2": 450000,
+    "gpt-6.3": 450000,
+    "grok": 200000,
+    "claude": 450000,
+    "gemini": 450000,
+    "deepseek": 380000,
+    "qwen4": 420000,
+    "hy4": 420000,
+    "hy4flash": 420000
   },
   "historian": {
     "pi": {
-      "model": "kekulv/deepseek-v4.1-flash",
-      "fallback_models": ["kekulv/gpt-6-luna"]
+      "model": "Sumpter/deepseek-v4.1-flash",
+      "thinking_level": "medium",
+      "fallback_models": ["Sumpter/gpt-6-luna"]
     }
   },
   "dreamer": {
     "pi": {
-      "model": "kekulv/deepseek-v4.1-flash",
-      "fallback_models": ["kekulv/gpt-6-luna"]
+      "model": "Sumpter/deepseek-v4.1-flash",
+      "thinking_level": "low",
+      "fallback_models": ["Sumpter/gpt-6-luna"]
+    },
+    "tasks": {
+      "compress-cues": {
+        "schedule": ""
+      }
     }
   },
   "embedding": {
-    "provider": "local"
+    "provider": "local",
+    "model": "Xenova/bge-small-zh-v1.5",
+    "local_dtype": "q8"
   },
   "cache_ttl": {
     "default": "5m",
     "gpt": "30m",
+    "codex": "30m",
     "deepseek": "45m",
-    "grok": "10m"
+    "grok": "10m",
+    "qwen4": "15m",
+    "hy4": "10m",
+    "hy4flash": "10m",
+    "claude": "5m",
+    "gemini": "5m"
   },
   "todowrite": {
     "enabled": true,

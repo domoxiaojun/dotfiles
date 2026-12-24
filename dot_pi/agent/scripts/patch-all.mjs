@@ -5,12 +5,11 @@ import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const scriptsDir = existsSync(join(__dirname, "patch-aft-pi.mjs"))
+const scriptsDir = existsSync(join(__dirname, "patch-pi-fff.mjs"))
   ? __dirname
   : join(homedir(), ".pi", "agent", "scripts");
 
 const patches = [
-  { name: "aft-pi", file: "patch-aft-pi.mjs" },
   { name: "pi-fff", file: "patch-pi-fff.mjs" },
   { name: "pi-automode", file: "patch-pi-automode.mjs" },
   { name: "pi-advisor-flow", file: "patch-pi-advisor-flow.mjs" },
